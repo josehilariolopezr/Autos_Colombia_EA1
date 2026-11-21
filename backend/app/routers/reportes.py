@@ -1,0 +1,38 @@
+from datetime import date
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy.orm import Session
+
+from app.auth import get_current_user
+from app.database import get_session
+from app.schemas.reporte import AuditoriaPagosRespuesta
+from app.services.reporte import get_auditoria_pagos
+
+router = APIRouter(
+    prefix="/reportes",
+    tags=["Reportes"],
+    dependencies=[Depends(get_current_user)],
+)
+DatabaseSession = Annotated[Session, Depends(get_session)]
+
+
+@router.get("/auditoria-pagos", response_model=AuditoriaPagosRespuesta)
+def auditoria_pagos(
+    session: DatabaseSession,
+    operador_id: Annotated[int | None, Query(ge=1)] = None,
+    busqueda: Annotated[str | None, Query(max_length=50)] = None,
+    fecha_desde: Annotated[date | None, Query()] = None,
+    fecha_hasta: Annotated[date | None, Query()] = None,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+) -> AuditoriaPagosRespuesta:
+    return get_auditoria_pagos(
+        session,
+        operador_id=operador_id,
+        busqueda=busqueda,
+        fecha_desde=fecha_desde,
+        fecha_hasta=fecha_hasta,
+        offset=offset,
+        limit=limit,
+    )

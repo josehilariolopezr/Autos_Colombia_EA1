@@ -82,6 +82,7 @@ export function createDemoDashboard(): DashboardResumen {
     celdas_ocupadas: 24,
     estancias_activas: 21,
     mensualidades_activas: 3,
+    pagos_hoy: 5,
     recaudacion_hoy: 864500,
     variacion_recaudacion_pct: 12.4,
     variacion_ocupadas_24h: 5,

@@ -31,6 +31,7 @@ class DashboardResumen(BaseModel):
     celdas_ocupadas: int
     estancias_activas: int
     mensualidades_activas: int | None = None
+    pagos_hoy: int | None = 0
     recaudacion_hoy: float | None = None
     variacion_recaudacion_pct: float | None = None
     variacion_ocupadas_24h: int

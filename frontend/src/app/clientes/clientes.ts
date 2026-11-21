@@ -16,13 +16,17 @@ import { Operador } from '../models/operador';
 import { TicketData, TicketIngresoComponent } from '../componentes/ticket-ingreso/ticket-ingreso';
 import { NovedadesService } from '../services/novedades.service';
 import { Novedad } from '../models/novedad';
+import { AuthService } from '../services/auth.service';
 
 @Component({ selector: 'app-clientes', imports: [RouterLink, TicketIngresoComponent], templateUrl: './clientes.html', styleUrl: './clientes.css' })
 export class Clientes {
   private readonly api = inject(ApiService);
   private readonly operatorsApi = inject(OperadoresService);
   private readonly novedadesApi = inject(NovedadesService);
+  private readonly auth = inject(AuthService);
   private readonly destroyRef = inject(DestroyRef);
+  protected readonly currentUserName = computed(() => this.auth.currentUser()?.nombre || 'Operador en turno');
+  protected readonly currentUserRole = computed(() => this.auth.currentUser()?.rol || 'OPERADOR');
   protected readonly tab = signal<'clientes' | 'novedades'>('clientes');
   protected readonly query = signal('');
   protected readonly page = signal(1);
@@ -257,6 +261,7 @@ export class Clientes {
       valor: payment.valor,
       metodo_pago: payment.metodo_pago,
       fecha_pago: payment.fecha_pago,
+      fecha_inicio: this.dueDate(payment.fecha_inicio),
       fecha_fin: this.dueDate(payment.fecha_fin),
       es_mensualidad: true,
     });
@@ -379,30 +384,17 @@ export class Clientes {
     if (!client.placa) return;
     this.monthlyClient.set(client);
     this.paymentError.set('');
-    this.operatorId.set(null);
-    this.operatorsLoading.set(true);
-    this.operatorsApi.list(0, 100).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: (page) => {
-        this.operators.set(page.items);
-        this.operatorsLoading.set(false);
-        if (!page.items.length) this.paymentError.set('No hay operadores registrados. Registra un operador antes de recibir pagos.');
-      },
-      error: () => {
-        this.operatorsLoading.set(false);
-        this.paymentError.set('No se pudieron cargar los operadores. Intenta de nuevo.');
-      },
-    });
   }
 
   protected registerMonthlyPayment(): void {
     const client = this.monthlyClient();
-    const operatorId = this.operatorId();
-    if (!client?.placa || operatorId === null || this.paymentBusy()) return;
+    if (!client?.placa || this.paymentBusy()) return;
     this.paymentBusy.set(true);
     this.paymentError.set('');
+    const user = this.auth.currentUser();
     this.api.payMonthly(client.id, {
       placa: client.placa,
-      operador_id: operatorId,
+      operador_id: user?.operador_id ?? undefined,
       metodo_pago: this.paymentMethod(),
     }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (payment) => {
@@ -419,6 +411,7 @@ export class Clientes {
           valor: payment.valor,
           metodo_pago: payment.metodo_pago,
           fecha_pago: payment.fecha_pago,
+          fecha_inicio: this.dueDate(payment.fecha_inicio),
           fecha_fin: this.dueDate(payment.fecha_fin),
           es_mensualidad: true,
         });

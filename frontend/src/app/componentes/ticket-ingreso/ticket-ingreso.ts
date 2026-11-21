@@ -12,6 +12,7 @@ export interface TicketData {
   valor?: number;
   metodo_pago?: string;
   fecha_pago?: string;
+  fecha_inicio?: string;
   fecha_fin?: string;
   es_mensualidad?: boolean;
 }

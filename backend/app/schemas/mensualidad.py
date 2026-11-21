@@ -12,7 +12,7 @@ MetodoPago = Literal["EFECTIVO", "TARJETA", "TRANSFERENCIA"]
 class MensualidadPagoCrear(BaseModel):
     model_config = ConfigDict(extra="forbid")
     placa: Placa
-    operador_id: Identificador
+    operador_id: Identificador | None = None
     metodo_pago: MetodoPago
 
 

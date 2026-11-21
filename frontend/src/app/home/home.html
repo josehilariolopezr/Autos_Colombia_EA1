@@ -2,7 +2,7 @@
   <header class="page-heading">
     <div>
       <span class="overline">RESUMEN OPERATIVO</span>
-      <h1 id="dashboard-title">Buenos días, Andrés</h1>
+      <h1 id="dashboard-title">Bienvenido {{ userName() }}, Feliz Jornada.</h1>
       <p>Este es el estado actual de tu parqueadero.</p>
     </div>
     <a class="mobile-entry" routerLink="/control-acceso"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Ingreso</a>
@@ -17,7 +17,7 @@
       <article class="kpi-card"><span class="kpi-icon blue"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="4"/><path d="M9 17V7h4a3 3 0 0 1 0 6H9"/></svg></span><span class="kpi-content"><span>Celdas disponibles</span><strong>{{ data.celdas_disponibles }}</strong><small><b>{{ percentAvailable() }}%</b> de {{ data.total_celdas }} celdas</small></span></article>
       <article class="kpi-card"><span class="kpi-icon red"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 17-1-1v-4l2-5h12l2 5v4l-1 1M5 12h14M7 17v2m10-2v2M7.5 15h.01M16.5 15h.01"/></svg></span><span class="kpi-content"><span>Celdas ocupadas</span><strong>{{ data.celdas_ocupadas }}</strong><small><b class="neutral">{{ data.variacion_ocupadas_24h < 0 ? -data.variacion_ocupadas_24h : data.variacion_ocupadas_24h }}</b> {{ variationText(data.variacion_ocupadas_24h) }}</small></span></article>
       <article class="kpi-card"><span class="kpi-icon amber"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><span class="kpi-content"><span>Estancias activas</span><strong>{{ data.estancias_activas }}</strong><small>@if (monthlyCount() === null) {Planes mensuales no configurados} @else {<b class="neutral">{{ monthlyCount() }}</b> mensualidades}</small></span></article>
-      <article class="kpi-card"><span class="kpi-icon green"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h16a2 2 0 0 1 2 2v11H4a2 2 0 0 1-2-2V6a3 3 0 0 1 3-3h13"/><path d="M16 11h6v4h-6a2 2 0 0 1 0-4Z"/></svg></span><span class="kpi-content"><span>Recaudación del día</span><strong>{{ currency(data.recaudacion_hoy) }}</strong><small>@if (data.variacion_recaudacion_pct === null) {Pagos no configurados} @else {<b>{{ data.variacion_recaudacion_pct > 0 ? '+' : '' }}{{ data.variacion_recaudacion_pct }}%</b> vs. ayer}</small></span></article>
+      <article class="kpi-card"><span class="kpi-icon green"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h16a2 2 0 0 1 2 2v11H4a2 2 0 0 1-2-2V6a3 3 0 0 1 3-3h13"/><path d="M16 11h6v4h-6a2 2 0 0 1 0-4Z"/></svg></span><span class="kpi-content"><span>Recaudación del día</span><strong>{{ currency(data.recaudacion_hoy) }}</strong><small><b class="neutral">{{ data.pagos_hoy ?? 0 }}</b> {{ (data.pagos_hoy === 1) ? 'mensualidad registrada hoy' : 'mensualidades registradas hoy' }}</small></span></article>
     </section>
 
     <section class="parking-panel" aria-labelledby="map-title">

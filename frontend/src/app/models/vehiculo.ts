@@ -65,7 +65,7 @@ export interface ClientesPagina {
 
 export interface PagoMensualidadCrear {
   placa: string;
-  operador_id: number;
+  operador_id?: number | null;
   metodo_pago: 'EFECTIVO' | 'TARJETA' | 'TRANSFERENCIA';
 }
 

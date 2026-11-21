@@ -7,6 +7,8 @@
   "/clientes/**": { "target": "http://127.0.0.1:8000" },
   "/novedades": { "target": "http://127.0.0.1:8000" },
   "/novedades/**": { "target": "http://127.0.0.1:8000" },
+  "/reportes": { "target": "http://127.0.0.1:8000" },
+  "/reportes/**": { "target": "http://127.0.0.1:8000" },
   "/dashboard/**": { "target": "http://127.0.0.1:8000" },
   "/estancias/**": { "target": "http://127.0.0.1:8000" },
   "/operadores": { "target": "http://127.0.0.1:8000" },

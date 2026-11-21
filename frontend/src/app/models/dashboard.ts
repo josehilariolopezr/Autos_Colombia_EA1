@@ -21,6 +21,7 @@ export interface DashboardResumen {
   celdas_ocupadas: number;
   estancias_activas: number;
   mensualidades_activas: number | null;
+  pagos_hoy?: number | null;
   recaudacion_hoy: number | null;
   variacion_recaudacion_pct: number | null;
   variacion_ocupadas_24h: number;

@@ -21,6 +21,8 @@ from app.routers.auth import router as auth_router
 from app.services.auth import AuthError
 from app.routers.usuarios import router as usuarios_router
 from app.services.usuario import UsuarioError
+from app.routers.reportes import router as reportes_router
+from app.services.reporte import ReporteError
 
 app = FastAPI(title="Autos Colombia API")
 app.add_middleware(
@@ -38,6 +40,7 @@ app.include_router(estancias_router)
 app.include_router(dashboard_router)
 app.include_router(clientes_router)
 app.include_router(novedades_router)
+app.include_router(reportes_router)
 
 
 @app.exception_handler(VehiculoError)
@@ -49,6 +52,7 @@ app.include_router(novedades_router)
 @app.exception_handler(NovedadError)
 @app.exception_handler(AuthError)
 @app.exception_handler(UsuarioError)
+@app.exception_handler(ReporteError)
 async def entity_error_handler(
     request,
     error: (
@@ -61,6 +65,7 @@ async def entity_error_handler(
         | NovedadError
         | AuthError
         | UsuarioError
+        | ReporteError
     ),
 ) -> JSONResponse:
     return JSONResponse(status_code=error.status_code, content={"detail": error.detail})

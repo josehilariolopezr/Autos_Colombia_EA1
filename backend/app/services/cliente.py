@@ -1,5 +1,4 @@
-from calendar import monthrange
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
@@ -7,7 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session, selectinload
 
-from app.models import Cliente, Estancia, Operador, PagoMensualidad, Vehiculo
+from app.models import Cliente, Estancia, Operador, PagoMensualidad, Usuario, Vehiculo
 from app.schemas.cliente import ClienteActualizar, ClienteCrear, ClienteRespuesta
 from app.schemas.mensualidad import MensualidadPagoCrear, MensualidadPagoRespuesta
 
@@ -113,14 +112,11 @@ def update_client(session: Session, cliente_id: int, data: ClienteActualizar) ->
         raise ClienteError(503, "No se pudo actualizar el estado del cliente.") from None
 
 
-def _sumar_mes(value: date) -> date:
-    year = value.year + (value.month // 12)
-    month = value.month % 12 + 1
-    return date(year, month, min(value.day, monthrange(year, month)[1]))
-
-
 def register_monthly_payment(
-    session: Session, cliente_id: int, data: MensualidadPagoCrear
+    session: Session,
+    cliente_id: int,
+    data: MensualidadPagoCrear,
+    current_user: Usuario | None = None,
 ) -> MensualidadPagoRespuesta:
     try:
         with session.begin():
@@ -138,14 +134,35 @@ def register_monthly_payment(
                 raise ClienteError(409, "La placa no está asociada a este cliente.")
             if not vehiculo.activo:
                 raise ClienteError(400, "Reactiva el vehículo antes de registrar una mensualidad.")
-            operador = session.get(Operador, data.operador_id)
+
+            target_operador_id = None
+            if current_user is not None and getattr(current_user, "operador_id", None) is not None:
+                target_operador_id = current_user.operador_id
+            elif data.operador_id is not None:
+                target_operador_id = data.operador_id
+            else:
+                primer_operador = session.scalar(
+                    select(Operador).where(Operador.activo.is_(True)).order_by(Operador.id)
+                )
+                if primer_operador is not None:
+                    target_operador_id = primer_operador.id
+                else:
+                    raise ClienteError(400, "No hay un operador disponible para registrar el pago.")
+
+            operador = session.get(Operador, target_operador_id)
             if operador is None:
                 raise ClienteError(404, "Operador no encontrado.")
             if not operador.activo:
                 raise ClienteError(400, "El operador está inactivo y no puede registrar pagos.")
+
             hoy = datetime.now(ZoneInfo("America/Bogota")).date()
-            inicio = max(cliente.vencimiento, hoy) if cliente.vencimiento else hoy
-            fin = _sumar_mes(inicio)
+            if cliente.vencimiento is None:
+                inicio = hoy
+                fin = hoy + timedelta(days=30)
+            else:
+                inicio = cliente.vencimiento
+                fin = cliente.vencimiento + timedelta(days=30)
+
             valor = tarifa_mensual(vehiculo.tipo)
             pago = PagoMensualidad(
                 cliente_id=cliente.id,

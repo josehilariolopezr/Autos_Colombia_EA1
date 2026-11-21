@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.auth import get_current_user
 from app.database import get_session
+from app.models import Usuario
 from app.schemas.cliente import ClienteActualizar, ClienteCrear, ClienteRespuesta, ClientesPagina
 from app.schemas.mensualidad import MensualidadPagoCrear, MensualidadPagoRespuesta
 from app.services.cliente import create_client, list_clients, list_monthly_payments, register_monthly_payment, update_client
@@ -46,8 +47,9 @@ def pagar_mensualidad(
     cliente_id: Annotated[int, Path(ge=1, le=9223372036854775807)],
     data: MensualidadPagoCrear,
     session: DatabaseSession,
+    current_user: Annotated[Usuario, Depends(get_current_user)],
 ) -> MensualidadPagoRespuesta:
-    return register_monthly_payment(session, cliente_id, data)
+    return register_monthly_payment(session, cliente_id, data, current_user=current_user)
 
 
 @router.get("/{cliente_id}/mensualidades", response_model=list[MensualidadPagoRespuesta])

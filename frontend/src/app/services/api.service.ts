@@ -3,6 +3,7 @@ import { inject, Injectable, InjectionToken } from '@angular/core';
 import { timeout } from 'rxjs';
 import { ClienteCrear, ClientesPagina, PagoMensualidad, PagoMensualidadCrear, Vehiculo, VehiculoActualizar, VehiculoCrear, VehiculosPagina } from '../models/vehiculo';
 import { DashboardResumen } from '../models/dashboard';
+import { AuditoriaPagosRespuesta } from '../models/reporte';
 
 // Mismo origen: el proxy de desarrollo define el destino real del backend.
 export const API_BASE_URL = new InjectionToken<string>('API_BASE_URL', { factory: () => '' });
@@ -38,6 +39,25 @@ export class ApiService {
   monthlyPayments(clientId: number, offset = 0, limit = 20) {
     return this.http
       .get<PagoMensualidad[]>(`${this.base}/clientes/${clientId}/mensualidades`, { params: { offset, limit } })
+      .pipe(timeout(15000));
+  }
+  auditoriaPagos(params: {
+    operador_id?: number | null;
+    busqueda?: string;
+    fecha_desde?: string;
+    fecha_hasta?: string;
+    offset?: number;
+    limit?: number;
+  }) {
+    const httpParams: Record<string, string | number> = {};
+    if (params.operador_id) httpParams['operador_id'] = params.operador_id;
+    if (params.busqueda) httpParams['busqueda'] = params.busqueda;
+    if (params.fecha_desde) httpParams['fecha_desde'] = params.fecha_desde;
+    if (params.fecha_hasta) httpParams['fecha_hasta'] = params.fecha_hasta;
+    if (params.offset !== undefined) httpParams['offset'] = params.offset;
+    if (params.limit !== undefined) httpParams['limit'] = params.limit;
+    return this.http
+      .get<AuditoriaPagosRespuesta>(`${this.base}/reportes/auditoria-pagos`, { params: httpParams })
       .pipe(timeout(15000));
   }
   list(offset: number, limit: number, incluirInactivos = false) {

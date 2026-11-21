@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import { DashboardCelda, DashboardResumen } from '../models/dashboard';
 import { createDemoDashboard } from '../demo-dashboard';
 import { ApiService } from '../services/api.service';
+import { AuthService } from '../services/auth.service';
 
 type CellFilter = 'TODAS' | 'LIBRES' | 'OCUPADAS' | 'MENSUALIDAD' | 'MANTENIMIENTO';
 type ZoneFilter = 'TODAS' | 'A' | 'M' | 'C' | 'OTRA';
@@ -16,7 +17,9 @@ type ZoneFilter = 'TODAS' | 'A' | 'M' | 'C' | 'OTRA';
 })
 export class Home {
   private readonly api = inject(ApiService);
+  private readonly auth = inject(AuthService);
   private readonly destroyRef = inject(DestroyRef);
+  protected readonly userName = computed(() => this.auth.currentUser()?.nombre || 'Operador Autos Colombia');
   protected readonly summary = signal<DashboardResumen | null>(null);
   protected readonly demoMode = signal(typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('demo') === '1');
   protected readonly loading = signal(true);

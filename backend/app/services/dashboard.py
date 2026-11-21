@@ -51,6 +51,12 @@ def get_dashboard_summary(session: Session) -> DashboardResumen:
                 PagoMensualidad.fecha_pago < fin_dia,
             )
         ) or 0
+        payments_today = session.scalar(
+            select(func.count(PagoMensualidad.id)).where(
+                PagoMensualidad.fecha_pago >= inicio_dia,
+                PagoMensualidad.fecha_pago < fin_dia,
+            )
+        ) or 0
     except SQLAlchemyError:
         session.rollback()
         raise DashboardError(503, "No se pudo consultar el resumen del parqueadero.") from None
@@ -97,6 +103,7 @@ def get_dashboard_summary(session: Session) -> DashboardResumen:
         celdas_ocupadas=occupied,
         estancias_activas=occupied,
         mensualidades_activas=monthly_active,
+        pagos_hoy=payments_today,
         recaudacion_hoy=revenue_today,
         variacion_recaudacion_pct=None,
         variacion_ocupadas_24h=occupied - occupied_yesterday,
