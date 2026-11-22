@@ -8,6 +8,29 @@
       <article><span>Mensualidades vigentes</span><strong>{{ data.mensualidades_activas ?? 0 }}</strong><small>Clientes con vencimiento vigente</small></article>
       <article><span>Recaudo hoy</span><strong>{{ cop(data.recaudacion_hoy) }}</strong><small>Pagos de mensualidad registrados hoy</small></article>
     </section>
-    <section class="report-panel"><h2>Estancias recientes</h2><div class="table-scroll"><table><thead><tr><th>Placa</th><th>Celda</th><th>Entrada</th><th>Salida</th></tr></thead><tbody>@for (stay of stays(); track stay.id) {<tr><th>{{ stay.placa }}</th><td>{{ stay.celda }}</td><td>{{ date(stay.entrada) }}</td><td>{{ stay.salida ? date(stay.salida) : 'Activa' }}</td></tr>} @empty {<tr><td colspan="4">No hay estancias registradas.</td></tr>}</tbody></table></div></section>
+    <section class="report-panel">
+      <h2>Estancias recientes</h2>
+      <form class="report-filters" (submit)="applyFilters(); $event.preventDefault()">
+        <label>Fecha específica<input #dateField type="date" name="fecha" [value]="dateFilter" (input)="dateFilter = dateField.value"></label>
+        <label>Operador
+          <select #operatorField name="operador" [value]="operatorFilter" (change)="operatorFilter = operatorField.value">
+            <option value="">Todos los operadores</option>
+            @for (operator of operators(); track operator.id) {
+              <option [value]="operator.id">{{ operator.nombre }}{{ operator.activo ? '' : ' (Inactivo)' }}</option>
+            }
+          </select>
+        </label>
+        <label class="search-field">Buscar por cliente o placa<input #searchField type="search" name="busqueda" placeholder="Nombre de cliente o placa" [value]="searchFilter" (input)="searchFilter = searchField.value"></label>
+        <div class="filter-actions">
+          <button type="submit" [disabled]="loading()">Filtrar</button>
+          <button type="button" class="secondary-button" (click)="clearFilters()" [disabled]="loading()">Limpiar filtros</button>
+        </div>
+      </form>
+      <div class="table-scroll"><table><thead><tr><th>Placa</th><th>Cliente</th><th>Celda</th><th>Operador</th><th>Entrada</th><th>Salida</th></tr></thead><tbody>@for (stay of stays(); track stay.id) {<tr><th>{{ stay.placa }}</th><td>{{ stay.cliente_nombre ?? 'Sin cliente' }}</td><td>{{ stay.celda }}</td><td><span>Entrada: {{ stay.operador_entrada_nombre }}</span><br><span>Salida: {{ stay.operador_salida_nombre ?? '—' }}</span></td><td>{{ date(stay.entrada) }}</td><td>{{ stay.salida ? date(stay.salida) : 'Activa' }}</td></tr>} @empty {<tr><td colspan="6">No hay estancias registradas.</td></tr>}</tbody></table></div>
+    </section>
+    <section class="report-panel">
+      <h2>Pagos de mensualidades registrados</h2>
+      <div class="table-scroll"><table><thead><tr><th>Fecha y hora de pago</th><th>Operador</th><th>Cliente</th><th>Placa</th><th>Método de pago</th><th>Valor</th><th>Vigencia</th></tr></thead><tbody>@for (payment of payments(); track payment.id) {<tr><td>{{ date(payment.fecha_pago) }}</td><td>{{ payment.operador_nombre }}</td><td>{{ payment.cliente_nombre }}</td><td>{{ payment.placa }}</td><td>{{ payment.metodo_pago }}</td><td>{{ cop(payment.valor) }}</td><td>{{ calendarDate(payment.fecha_inicio) }} a {{ calendarDate(payment.fecha_fin) }}</td></tr>} @empty {<tr><td colspan="7">No hay pagos de mensualidad registrados.</td></tr>}</tbody></table></div>
+    </section>
   }
 </main>

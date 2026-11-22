@@ -25,3 +25,31 @@ class AuditoriaPagosRespuesta(BaseModel):
     items: list[AuditoriaPagoItem]
     total: int
     total_recaudado: int
+
+
+class EstanciaReporteItem(BaseModel):
+    id: int
+    placa: str
+    celda: str
+    entrada: datetime
+    salida: datetime | None
+    cliente_nombre: str | None
+    operador_entrada_nombre: str
+    operador_salida_nombre: str | None
+
+
+class PagoMensualidadReporteItem(BaseModel):
+    id: int
+    fecha_pago: datetime
+    operador_nombre: str
+    cliente_nombre: str
+    placa: str
+    metodo_pago: Literal["EFECTIVO", "TARJETA", "TRANSFERENCIA"]
+    valor: int
+    fecha_inicio: date
+    fecha_fin: date
+
+
+class ReporteOperativoRespuesta(BaseModel):
+    estancias_recientes: list[EstanciaReporteItem]
+    pagos_mensualidad: list[PagoMensualidadReporteItem]

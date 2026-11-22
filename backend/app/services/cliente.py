@@ -92,7 +92,8 @@ def update_client(session: Session, cliente_id: int, data: ClienteActualizar) ->
         cliente = session.scalar(select(Cliente).where(Cliente.id == cliente_id).with_for_update())
         if cliente is None:
             raise ClienteError(404, "Cliente no encontrado.")
-        if data.activo is False and cliente.activo:
+        changes = data.model_dump(exclude_unset=True)
+        if changes.get("activo") is False and cliente.activo:
             open_stay = session.scalar(
                 select(Estancia.id)
                 .join(Vehiculo, Vehiculo.id == Estancia.vehiculo_id)
@@ -100,7 +101,8 @@ def update_client(session: Session, cliente_id: int, data: ClienteActualizar) ->
             )
             if open_stay is not None:
                 raise ClienteError(400, "No se puede desactivar el cliente mientras uno de sus vehículos tenga una estancia abierta.")
-        cliente.activo = data.activo
+        for field, value in changes.items():
+            setattr(cliente, field, value)
         session.commit()
         session.refresh(cliente)
         return ClienteRespuesta.model_validate(cliente)
@@ -109,7 +111,7 @@ def update_client(session: Session, cliente_id: int, data: ClienteActualizar) ->
         raise
     except SQLAlchemyError:
         session.rollback()
-        raise ClienteError(503, "No se pudo actualizar el estado del cliente.") from None
+        raise ClienteError(503, "No se pudo actualizar el cliente.") from None
 
 
 def register_monthly_payment(

@@ -43,8 +43,8 @@ export class EstanciasService {
   celdas(): Observable<Celda[]> {
     return this.todas((offset) => this.cells.list(offset, 100));
   }
-  operadores(): Observable<Operador[]> {
-    return this.todas((offset) => this.operators.list(offset, 100));
+  operadores(incluirInactivos = false): Observable<Operador[]> {
+    return this.todas((offset) => this.operators.list(offset, 100, incluirInactivos));
   }
 
   private todas<T>(load: (offset: number) => Observable<Pagina<T>>): Observable<T[]> {

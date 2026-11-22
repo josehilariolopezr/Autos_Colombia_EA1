@@ -5,6 +5,7 @@ import { EMPTY, Observable, expand, reduce } from 'rxjs';
 import { ApiService } from '../services/api.service';
 import {
   Cliente,
+  ClienteActualizar,
   ClienteCrear,
   ETIQUETAS_TIPO_VEHICULO,
   PagoMensualidad,
@@ -38,6 +39,11 @@ export class Clientes {
   protected readonly createError = signal('');
   protected readonly createSuccess = signal('');
   protected readonly actionSuccess = signal('');
+  protected readonly editingClient = signal<Cliente | null>(null);
+  protected readonly editName = signal('');
+  protected readonly editPhone = signal('');
+  protected readonly editBusy = signal(false);
+  protected readonly editError = signal('');
   protected readonly includeInactive = signal(false);
   protected readonly pendingClientStatus = signal<Cliente | null>(null);
   protected readonly statusBusy = signal(false);
@@ -182,6 +188,37 @@ export class Clientes {
     this.load();
   }
   protected requestClientStatus(client: Cliente): void { this.pendingClientStatus.set(client); }
+  protected openEditClient(client: Cliente): void {
+    this.editingClient.set(client);
+    this.editName.set(client.nombre);
+    this.editPhone.set(client.telefono);
+    this.editError.set('');
+  }
+  protected saveClientDetails(): void {
+    const client = this.editingClient();
+    const nombre = this.editName().trim();
+    const telefono = this.editPhone().trim();
+    if (!client || this.editBusy()) return;
+    if (!nombre || !telefono) {
+      this.editError.set('El nombre y el teléfono son obligatorios.');
+      return;
+    }
+    const data: ClienteActualizar = { nombre, telefono };
+    this.editBusy.set(true);
+    this.editError.set('');
+    this.api.updateClient(client.id, data).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (updated) => {
+        this.editBusy.set(false);
+        this.editingClient.set(null);
+        this.actionSuccess.set(`Datos de ${updated.nombre} actualizados correctamente.`);
+        this.load();
+      },
+      error: (error: { error?: { detail?: string } }) => {
+        this.editBusy.set(false);
+        this.editError.set(error.error?.detail ?? 'No se pudieron actualizar los datos del cliente.');
+      },
+    });
+  }
   protected confirmClientStatus(): void {
     const client = this.pendingClientStatus();
     if (!client || this.statusBusy()) return;

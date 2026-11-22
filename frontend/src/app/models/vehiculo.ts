@@ -56,6 +56,11 @@ export interface ClienteCrear {
   telefono: string;
   placa?: string | null;
 }
+export interface ClienteActualizar {
+  nombre?: string;
+  telefono?: string;
+  activo?: boolean;
+}
 export interface ClientesPagina {
   items: Cliente[];
   total: number;

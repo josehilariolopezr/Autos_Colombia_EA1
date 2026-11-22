@@ -2,7 +2,7 @@ from datetime import date, datetime
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
 
-from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field, computed_field
+from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field, computed_field, model_validator
 
 from app.models import required_text
 
@@ -21,7 +21,18 @@ class ClienteCrear(BaseModel):
 
 class ClienteActualizar(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    activo: bool
+
+    nombre: Texto | None = None
+    telefono: Texto | None = None
+    activo: bool | None = None
+
+    @model_validator(mode="after")
+    def validate_changes(self) -> "ClienteActualizar":
+        if not self.model_fields_set:
+            raise ValueError("Debes indicar al menos un dato para actualizar.")
+        if any(getattr(self, field) is None for field in self.model_fields_set):
+            raise ValueError("Los datos del cliente no pueden ser nulos.")
+        return self
 
 
 class ClienteEnVehiculo(BaseModel):

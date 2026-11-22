@@ -1,9 +1,9 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable, InjectionToken } from '@angular/core';
 import { timeout } from 'rxjs';
-import { ClienteCrear, ClientesPagina, PagoMensualidad, PagoMensualidadCrear, Vehiculo, VehiculoActualizar, VehiculoCrear, VehiculosPagina } from '../models/vehiculo';
+import { ClienteActualizar, ClienteCrear, ClientesPagina, PagoMensualidad, PagoMensualidadCrear, Vehiculo, VehiculoActualizar, VehiculoCrear, VehiculosPagina } from '../models/vehiculo';
 import { DashboardResumen } from '../models/dashboard';
-import { AuditoriaPagosRespuesta } from '../models/reporte';
+import { AuditoriaPagosRespuesta, ReporteOperativoRespuesta } from '../models/reporte';
 
 // Mismo origen: el proxy de desarrollo define el destino real del backend.
 export const API_BASE_URL = new InjectionToken<string>('API_BASE_URL', { factory: () => '' });
@@ -20,6 +20,15 @@ export class ApiService {
   dashboardSummary() {
     return this.http.get<DashboardResumen>(`${this.base}/dashboard/resumen`).pipe(timeout(15000));
   }
+  reporteOperativo(params: { fecha?: string; operador_id?: number; busqueda?: string }) {
+    const httpParams: Record<string, string | number> = {};
+    if (params.fecha) httpParams['fecha'] = params.fecha;
+    if (params.operador_id !== undefined) httpParams['operador_id'] = params.operador_id;
+    if (params.busqueda) httpParams['busqueda'] = params.busqueda;
+    return this.http
+      .get<ReporteOperativoRespuesta>(`${this.base}/reportes/operativos`, { params: httpParams })
+      .pipe(timeout(15000));
+  }
   clients(offset: number, limit: number, incluirInactivos = false) {
     const params: Record<string, string | number> = { offset, limit };
     if (incluirInactivos) params['incluir_inactivos'] = 'true';
@@ -30,8 +39,11 @@ export class ApiService {
   createClient(data: ClienteCrear) {
     return this.http.post<ClientesPagina['items'][number]>(`${this.base}/clientes`, data).pipe(timeout(15000));
   }
+  updateClient(clientId: number, data: ClienteActualizar) {
+    return this.http.patch<ClientesPagina['items'][number]>(`${this.base}/clientes/${clientId}`, data).pipe(timeout(15000));
+  }
   setClientActive(clientId: number, activo: boolean) {
-    return this.http.patch<ClientesPagina['items'][number]>(`${this.base}/clientes/${clientId}`, { activo }).pipe(timeout(15000));
+    return this.updateClient(clientId, { activo });
   }
   payMonthly(clientId: number, data: PagoMensualidadCrear) {
     return this.http.post<PagoMensualidad>(`${this.base}/clientes/${clientId}/mensualidades`, data).pipe(timeout(15000));

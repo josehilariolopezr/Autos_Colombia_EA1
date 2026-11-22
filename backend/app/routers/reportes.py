@@ -6,8 +6,8 @@ from sqlalchemy.orm import Session
 
 from app.auth import get_current_user
 from app.database import get_session
-from app.schemas.reporte import AuditoriaPagosRespuesta
-from app.services.reporte import get_auditoria_pagos
+from app.schemas.reporte import AuditoriaPagosRespuesta, ReporteOperativoRespuesta
+from app.services.reporte import get_auditoria_pagos, get_reporte_operativo
 
 router = APIRouter(
     prefix="/reportes",
@@ -15,6 +15,21 @@ router = APIRouter(
     dependencies=[Depends(get_current_user)],
 )
 DatabaseSession = Annotated[Session, Depends(get_session)]
+
+
+@router.get("/operativos", response_model=ReporteOperativoRespuesta)
+def reportes_operativos(
+    session: DatabaseSession,
+    fecha: Annotated[date | None, Query()] = None,
+    operador_id: Annotated[int | None, Query(ge=1)] = None,
+    busqueda: Annotated[str | None, Query(max_length=100)] = None,
+) -> ReporteOperativoRespuesta:
+    return get_reporte_operativo(
+        session,
+        fecha=fecha,
+        operador_id=operador_id,
+        busqueda=busqueda,
+    )
 
 
 @router.get("/auditoria-pagos", response_model=AuditoriaPagosRespuesta)
