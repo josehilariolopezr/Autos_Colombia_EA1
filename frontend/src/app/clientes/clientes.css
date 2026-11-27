@@ -8,3 +8,4 @@
 .badge.no-monthly{background:#e5e7eb;color:#111827}
 .session-operator-info{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border:1px solid #dce4eb;border-radius:8px;background:#f8fafc;color:#1e293b;font-size:12px}
 .role-badge{padding:2px 8px;border-radius:12px;background:#e0f2fe;color:#0369a1;font-size:10px;font-weight:700}
+.client-row-actions{display:block}.action-split{display:flex;border-radius:8px}.action-main.primary{flex:1;justify-content:center;padding:0 8px;border-radius:8px 0 0 8px;box-shadow:none;font-size:10px;white-space:nowrap}.action-menu-trigger{width:34px;border:0;border-radius:0 8px 8px 0;background:#0e9f6e;color:#fff;cursor:pointer}.client-action-menu{position:fixed;z-index:1000;display:grid;min-width:190px;padding:4px;border:1px solid #dce4eb;border-radius:8px;background:#fff}.client-action-menu .history-button{text-align:left}.client-action-menu .danger-action{color:#b54747}

@@ -3,6 +3,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { Usuario } from '../models/usuario';
+import { Cliente } from '../models/vehiculo';
 import { Novedad, NovedadCrear } from '../models/novedad';
 import { ApiService } from '../services/api.service';
 import { AuthService } from '../services/auth.service';
@@ -24,6 +25,18 @@ describe('Clientes y novedades', () => {
     operador_id: 4,
     creado_en: '2026-10-19T15:00:00Z',
   };
+  const currentUser = signal(authenticatedUser);
+  const client: Cliente = {
+    id: 1,
+    codigo: 'CL-0001',
+    nombre: 'Cliente de prueba',
+    telefono: '3001234567',
+    vencimiento: '2026-12-20',
+    activo: true,
+    placa: 'ABC123',
+    tipo_vehiculo: 'AUTOMOVIL',
+    estado: 'Al día',
+  };
   const vehicle = {
     id: 21,
     placa: 'TEST-B',
@@ -35,6 +48,7 @@ describe('Clientes y novedades', () => {
 
   beforeEach(() => {
     savedPayload = null;
+    currentUser.set(authenticatedUser);
     const novedadesApi = {
       list: () => of([]),
       create: (data: NovedadCrear) => {
@@ -60,11 +74,11 @@ describe('Clientes y novedades', () => {
         {
           provide: ApiService,
           useValue: {
-            clients: () => of({ items: [], total: 0, offset: 0, limit: 100 }),
+            clients: () => of({ items: [client], total: 1, offset: 0, limit: 100 }),
             list: () => of({ items: [vehicle], total: 1, offset: 0, limit: 100 }),
           },
         },
-        { provide: AuthService, useValue: { currentUser: signal(authenticatedUser) } },
+        { provide: AuthService, useValue: { currentUser } },
         { provide: NovedadesService, useValue: novedadesApi },
         { provide: EstanciasService, useValue: {} },
         { provide: OperadoresService, useValue: { get: () => of(null) } },
@@ -101,5 +115,40 @@ describe('Clientes y novedades', () => {
       operador_id: 4,
       descripcion: 'Verificar vehículo.',
     });
+  });
+
+  it('limita la columna de acciones del operador a solo consulta', () => {
+    const root = fixture.nativeElement as HTMLElement;
+
+    expect(root.querySelector('.title-row .primary')).toBeNull();
+    expect(root.querySelector('.action-menu-trigger')).toBeNull();
+    expect(root.textContent).toContain('Solo consulta');
+    expect(root.textContent).not.toContain('Ver tiquetes');
+    expect(root.textContent).not.toContain('Desactivar');
+  });
+
+  it('muestra al administrador el menú compacto y lo cierra al hacer clic fuera', () => {
+    currentUser.set({ ...authenticatedUser, rol: 'ADMINISTRADOR' });
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    const trigger = root.querySelector<HTMLButtonElement>('.action-menu-trigger');
+    expect(trigger).not.toBeNull();
+    trigger!.click();
+    fixture.detectChanges();
+
+    const menu = root.querySelector('.client-action-menu');
+    expect(menu).not.toBeNull();
+    expect(Array.from(menu!.querySelectorAll('button')).map((button) => button.textContent?.trim())).toEqual([
+      'Registrar mensualidad',
+      'Editar datos',
+      'Desvincular placa',
+      'Ver tiquetes',
+      'Desactivar',
+    ]);
+
+    document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    fixture.detectChanges();
+    expect(root.querySelector('.client-action-menu')).toBeNull();
   });
 });

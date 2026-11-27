@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, HostListener, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { EMPTY, Observable, expand, reduce } from 'rxjs';
@@ -29,6 +29,7 @@ export class Clientes {
   private readonly destroyRef = inject(DestroyRef);
   protected readonly currentUserName = computed(() => this.auth.currentUser()?.nombre || 'Usuario no disponible');
   protected readonly currentUserRole = computed(() => this.auth.currentUser()?.rol || 'OPERADOR');
+  protected readonly isAdmin = computed(() => this.auth.currentUser()?.rol === 'ADMINISTRADOR');
   protected readonly hasLinkedOperator = computed(() => this.auth.currentUser()?.operador_id != null);
   protected readonly tab = signal<'clientes' | 'novedades'>('clientes');
   protected readonly query = signal('');
@@ -41,6 +42,8 @@ export class Clientes {
   protected readonly createError = signal('');
   protected readonly createSuccess = signal('');
   protected readonly actionSuccess = signal('');
+  protected readonly openActionClientId = signal<number | null>(null);
+  protected readonly actionMenuPosition = signal<{ top: number; left: number } | null>(null);
   protected readonly editingClient = signal<Cliente | null>(null);
   protected readonly editName = signal('');
   protected readonly editPhone = signal('');
@@ -83,6 +86,10 @@ export class Clientes {
   });
   protected readonly rows = computed(() => this.list().slice((this.page() - 1) * 5, this.page() * 5));
   protected readonly pages = computed(() => Math.max(1, Math.ceil(this.list().length / 5)));
+  protected readonly actionMenuClient = computed(() => {
+    const clientId = this.openActionClientId();
+    return clientId === null ? null : this.clients().find((client) => client.id === clientId) ?? null;
+  });
   protected readonly novedades = signal<Novedad[]>([]);
   protected readonly novedadesLoading = signal(false);
   protected readonly novedadesError = signal('');
@@ -185,6 +192,62 @@ export class Clientes {
     this.load();
   }
   protected requestClientStatus(client: Cliente): void { this.pendingClientStatus.set(client); }
+  protected toggleActionMenu(client: Cliente, event: MouseEvent): void {
+    event.stopPropagation();
+    if (this.openActionClientId() === client.id) {
+      this.closeActionMenu();
+      return;
+    }
+
+    const trigger = event.currentTarget;
+    if (!(trigger instanceof HTMLElement)) return;
+    const bounds = trigger.getBoundingClientRect();
+    const menuWidth = 190;
+    const menuHeight = 180;
+    const left = Math.max(8, Math.min(bounds.right - menuWidth, window.innerWidth - menuWidth - 8));
+    const below = bounds.bottom + 4;
+    const top = below + menuHeight <= window.innerHeight - 8
+      ? below
+      : Math.max(8, bounds.top - menuHeight - 4);
+
+    this.actionMenuPosition.set({ top, left });
+    this.openActionClientId.set(client.id);
+  }
+  protected closeActionMenu(): void {
+    this.openActionClientId.set(null);
+    this.actionMenuPosition.set(null);
+  }
+  protected runClientAction(action: 'monthly' | 'edit' | 'unlink' | 'tickets' | 'status', client: Cliente): void {
+    this.closeActionMenu();
+    if (!this.isAdmin()) return;
+    switch (action) {
+      case 'monthly':
+        this.openMonthlyPayment(client);
+        break;
+      case 'edit':
+        this.openEditClient(client);
+        break;
+      case 'unlink':
+        this.requestUnlink(client);
+        break;
+      case 'tickets':
+        this.openPaymentHistory(client);
+        break;
+      case 'status':
+        this.requestClientStatus(client);
+        break;
+    }
+  }
+  @HostListener('document:click', ['$event'])
+  protected closeActionMenuOnOutsideClick(event: MouseEvent): void {
+    const target = event.target;
+    if (
+      this.openActionClientId() !== null
+      && (!(target instanceof Element) || !target.closest('.action-menu-trigger, .client-action-menu'))
+    ) {
+      this.closeActionMenu();
+    }
+  }
   protected openEditClient(client: Cliente): void {
     this.editingClient.set(client);
     this.editName.set(client.nombre);
