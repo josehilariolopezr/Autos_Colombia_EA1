@@ -10,9 +10,10 @@ import pytest
 from sqlalchemy import delete, event, func, select, text
 from sqlalchemy.orm import Session
 
+from app.auth import get_current_user
 from app.database import get_engine
 from app.main import app
-from app.models import Celda, Estancia, Operador, Vehiculo
+from app.models import Celda, Estancia, Operador, Usuario, Vehiculo
 
 pytestmark = pytest.mark.skipif(os.getenv('RUN_POSTGRES_TESTS') != '1', reason='Requiere PostgreSQL local.')
 
@@ -22,7 +23,7 @@ def datos():
     engine = get_engine()
     with engine.connect() as c:
         assert c.scalar(text('SELECT current_database()')) == 'autos_colombia'
-        assert c.scalar(text('SELECT version_num FROM alembic_version')) == '0002'
+        assert c.scalar(text('SELECT version_num FROM alembic_version')) == '0010'
     token = 'TEST-EST-' + uuid4().hex.upper()
     with Session(engine) as s, s.begin():
         vehicles = [Vehiculo(placa=f'{token}-{n}', color='Prueba', modelo=2026, marca='Prueba', tipo='MOTO') for n in range(2)]
@@ -31,10 +32,28 @@ def datos():
         s.add_all(vehicles + cells + operators)
         s.flush()
         data = {'v': [v.id for v in vehicles], 'placas': [v.placa for v in vehicles],
-                'c': [c.id for c in cells], 'o': [o.id for o in operators]}
+                'c': [c.id for c in cells], 'cell_codes': [c.codigo for c in cells],
+                'o': [o.id for o in operators],
+                'operator_names': [o.nombre for o in operators]}
+    previous_auth = app.dependency_overrides.get(get_current_user)
+    test_user = Usuario(
+        id=1,
+        nombre="Administrador de prueba",
+        documento="1000000001",
+        correo="admin@autoscolombia.test",
+        password_hash="pytest-password-hash",
+        rol="ADMINISTRADOR",
+        activo=True,
+        operador_id=data['o'][0],
+    )
+    app.dependency_overrides[get_current_user] = lambda: test_user
     try:
         yield data
     finally:
+        if previous_auth is None:
+            app.dependency_overrides.pop(get_current_user, None)
+        else:
+            app.dependency_overrides[get_current_user] = previous_auth
         with Session(engine) as s, s.begin():
             s.execute(delete(Estancia).where(Estancia.vehiculo_id.in_(data['v'])))
             s.execute(delete(Vehiculo).where(Vehiculo.id.in_(data['v'])))
@@ -61,19 +80,22 @@ def test_recorrido_y_rechazos_sin_cambios_parciales(datos):
         assert outside.status_code == 200
         assert outside.json()['estancia'] is None and not outside.json()['esta_dentro']
         assert outside.json()['vehiculo']['id'] == d['v'][0]
-        for field, value in [('placa', 'INEXISTENTE-' + uuid4().hex), ('celda_id', 9223372036854775807), ('operador_id', 9223372036854775807)]:
+        for field, value in [('placa', 'INEXISTENTE-' + uuid4().hex), ('celda_id', 9223372036854775807)]:
             assert client.post('/estancias/entrada', json={**entrada(d), field: value}).status_code == 404
             assert cantidad(d) == 0
         missing = 'INEXISTENTE-' + uuid4().hex
         assert client.get('/estancias/vehiculo/' + missing).status_code == 404
         assert client.post('/estancias/salida', json={'placa': missing, 'operador_id': d['o'][0]}).status_code == 404
-        assert client.post('/estancias/salida', json={'placa': d['placas'][0], 'operador_id': 9223372036854775807}).status_code == 404
+        assert client.post('/estancias/salida', json={'placa': d['placas'][0], 'operador_id': 9223372036854775807}).status_code == 409
         before = datetime.now(timezone.utc)
-        result = client.post('/estancias/entrada', json={**entrada(d), 'placa': ' ' + d['placas'][0].lower() + ' '})
+        result = client.post('/estancias/entrada', json={**entrada(d, o=1), 'placa': ' ' + d['placas'][0].lower() + ' '})
         assert result.status_code == 201
         opened = result.json()
         assert before <= datetime.fromisoformat(opened['entrada']) <= datetime.now(timezone.utc)
         assert opened['salida'] is None and opened['operador_salida_id'] is None
+        assert opened['operador_entrada_id'] == d['o'][0]
+        assert opened['operador_entrada_nombre'] == d['operator_names'][0]
+        assert opened['operador_salida_nombre'] is None
         inside = client.get(url).json()
         assert inside['esta_dentro'] and inside['estancia']['id'] == opened['id']
         assert inside['estancia']['celda']['id'] == d['c'][0]
@@ -82,14 +104,25 @@ def test_recorrido_y_rechazos_sin_cambios_parciales(datos):
             assert cantidad(d) == 1
         closed = client.post('/estancias/salida', json={'placa': d['placas'][0], 'operador_id': d['o'][1]})
         assert closed.status_code == 200
-        assert closed.json()['operador_salida_id'] == d['o'][1]
+        assert closed.json()['operador_salida_id'] == d['o'][0]
+        assert closed.json()['operador_salida_nombre'] == d['operator_names'][0]
         assert datetime.fromisoformat(closed.json()['salida']) >= datetime.fromisoformat(opened['entrada'])
+        assert closed.json()['placa'] == d['placas'][0]
+        assert closed.json()['tipo_vehiculo'] == 'MOTO'
+        assert closed.json()['celda'] == d['cell_codes'][0]
+        assert closed.json()['duracion_minutos'] >= 1
+        assert closed.json()['duracion_formateada']
         assert client.post('/estancias/salida', json={'placa': d['placas'][0], 'operador_id': d['o'][0]}).status_code == 409
         assert client.get(url).json()['estancia'] is None
         with Session(get_engine()) as s:
             saved = s.get(Estancia, opened['id'])
-            assert saved.operador_salida_id == d['o'][1]
+            assert saved.operador_salida_id == d['o'][0]
             assert saved.salida == datetime.fromisoformat(closed.json()['salida'])
+            assert saved.duracion_minutos == closed.json()['duracion_minutos']
+        recent = client.get('/estancias/recientes?limit=1')
+        assert recent.status_code == 200
+        assert recent.json()[0]['operador_entrada_nombre'] == d['operator_names'][0]
+        assert recent.json()[0]['operador_salida_nombre'] == d['operator_names'][0]
         assert client.post('/estancias/entrada', json=entrada(d, v=1)).status_code == 201
         assert cantidad(d) == 2
         for route in ('/health', '/vehiculos?limit=1', '/celdas?limit=1', '/operadores?limit=1'):

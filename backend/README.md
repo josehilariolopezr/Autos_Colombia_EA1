@@ -55,6 +55,20 @@ Las placas del mockup son datos ficticios para desarrollo. La Vista general abre
 el control de salida con la placa seleccionada; allí la ficha consulta de
 PostgreSQL el vehículo, su propietario y la estancia activa.
 
+La revisión `0010` agrega `estancia.duracion_minutos`, la completa para las
+estancias históricas cerradas y verifica que las estancias abiertas aún no tengan
+duración final. Al cerrar una estancia, `POST /estancias/salida` guarda el tiempo
+real redondeado al minuto y devuelve también el cliente (su `codigo` interno se
+presenta como identificador), los operadores, las fechas exactas y el estado de
+mensualidad. El servicio no calcula ni cobra tarifas por hora o fracción; el tiquete
+indica control de permanencia y $0 a cobrar por tiempo.
+
+`GET /reportes/uso-estancia-mensual?mes=11&anio=2026` devuelve el ranking por
+cliente agrupado por mes de ingreso. Admite `busqueda` parcial por nombre, código
+de cliente o placa y `cliente_id` para solicitar el detalle individual. Los minutos
+de estancias cerradas provienen de la duración persistida; las estancias todavía
+abiertas se muestran con el tiempo transcurrido al momento de consultar.
+
 ## CRUD de operadores
 
 Disponible únicamente en la API bajo `/operadores`, con POST, GET paginado,

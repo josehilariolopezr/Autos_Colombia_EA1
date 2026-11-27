@@ -13,7 +13,6 @@ import {
   Vehiculo,
 } from '../models/vehiculo';
 import { OperadoresService } from '../services/operadores.service';
-import { Operador } from '../models/operador';
 import { TicketData, TicketIngresoComponent } from '../componentes/ticket-ingreso/ticket-ingreso';
 import { NovedadesService } from '../services/novedades.service';
 import { Novedad } from '../models/novedad';
@@ -28,7 +27,9 @@ export class Clientes {
   private readonly novedadesApi = inject(NovedadesService);
   private readonly auth = inject(AuthService);
   private readonly destroyRef = inject(DestroyRef);
+  protected readonly currentUserName = computed(() => this.auth.currentUser()?.nombre || 'Usuario no disponible');
   protected readonly currentUserRole = computed(() => this.auth.currentUser()?.rol || 'OPERADOR');
+  protected readonly hasLinkedOperator = computed(() => this.auth.currentUser()?.operador_id != null);
   protected readonly tab = signal<'clientes' | 'novedades'>('clientes');
   protected readonly query = signal('');
   protected readonly page = signal(1);
@@ -87,9 +88,7 @@ export class Clientes {
   protected readonly novedadesError = signal('');
   protected readonly showNovedad = signal(false);
   protected readonly novedadVehicles = signal<Vehiculo[]>([]);
-  protected readonly novedadOperators = signal<Operador[]>([]);
   protected readonly novedadVehicleId = signal<number | null>(null);
-  protected readonly novedadOperatorId = signal<number | null>(null);
   protected readonly novedadDescription = signal('');
   protected readonly novedadSaving = signal(false);
   protected readonly novedadError = signal('');
@@ -142,26 +141,24 @@ export class Clientes {
     this.novedadError.set('');
     this.novedadDescription.set('');
     this.novedadVehicleId.set(null);
-    this.novedadOperatorId.set(null);
     this.novedadVehicles.set([]);
-    this.novedadOperators.set([]);
     this.showNovedad.set(true);
     this.loadAllVehicles().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (vehicles) => this.novedadVehicles.set(vehicles),
       error: () => this.novedadError.set('No se pudo cargar el catálogo de vehículos.'),
     });
-    this.operatorsApi.list(0, 100).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: (page) => this.novedadOperators.set(page.items),
-      error: () => this.novedadError.set('No se pudo cargar el catálogo de operadores.'),
-    });
   }
 
   protected saveNovedad(): void {
     const vehicleId = this.novedadVehicleId();
-    const operatorId = this.novedadOperatorId();
+    const operatorId = this.auth.currentUser()?.operador_id;
     const description = this.novedadDescription().trim();
-    if (vehicleId === null || operatorId === null || !description) {
-      this.novedadError.set('Selecciona el vehículo, el operador y escribe una descripción.');
+    if (vehicleId === null || operatorId == null || !description) {
+      this.novedadError.set(
+        operatorId == null
+          ? 'La cuenta autenticada no tiene un operador asociado. Solicita al administrador que lo vincule.'
+          : 'Selecciona el vehículo y escribe una descripción.',
+      );
       return;
     }
     this.novedadSaving.set(true);

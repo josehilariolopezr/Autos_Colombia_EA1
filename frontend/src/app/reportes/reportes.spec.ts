@@ -47,11 +47,27 @@ describe('Reportes operativos', () => {
     offset: 0,
     limit: 100,
   };
+  const monthlyReport = {
+    mes: 11,
+    anio: 2026,
+    ranking: [{
+      posicion: 1,
+      cliente_id: 4,
+      cliente_nombre: 'Ana Pérez',
+      documento: 'CL-004',
+      placas: ['ABC123'],
+      total_ingresos: 2,
+      total_duracion_minutos: 120,
+      promedio_minutos_visita: 60,
+    }],
+    detalle_cliente: null,
+  };
 
   function flushInitialRequests(): void {
     http.expectOne('/dashboard/resumen').flush(summary);
     http.expectOne('/reportes/operativos').flush(report);
     http.expectOne('/operadores?offset=0&limit=100&incluir_inactivos=true').flush(operatorPage);
+    http.expectOne((request) => request.url === '/reportes/uso-estancia-mensual').flush(monthlyReport);
     fixture.detectChanges();
   }
 
@@ -107,5 +123,51 @@ describe('Reportes operativos', () => {
     http.expectOne('/dashboard/resumen').flush(summary);
     http.expectOne('/reportes/operativos').flush(report);
     http.expectOne('/operadores?offset=0&limit=100&incluir_inactivos=true').flush(operatorPage);
+  });
+
+  it('filtra por cliente o placa y muestra el detalle mensual totalizado', () => {
+    flushInitialRequests();
+    const root = fixture.nativeElement as HTMLElement;
+    const period = root.querySelector<HTMLInputElement>('input[name="periodo"]')!;
+    period.value = '2026-11';
+    period.dispatchEvent(new Event('input', { bubbles: true }));
+    const search = root.querySelector<HTMLInputElement>('input[name="cliente-busqueda"]')!;
+    search.value = 'ABC123';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    fixture.detectChanges();
+    root.querySelector<HTMLFormElement>('.monthly-filters')!.dispatchEvent(
+      new Event('submit', { bubbles: true, cancelable: true }),
+    );
+    http
+      .expectOne('/reportes/uso-estancia-mensual?mes=11&anio=2026&busqueda=ABC123')
+      .flush(monthlyReport);
+    fixture.detectChanges();
+
+    root.querySelector<HTMLButtonElement>('.client-select')!.click();
+    const detailReport = {
+      ...monthlyReport,
+      detalle_cliente: {
+        cliente_id: 4,
+        cliente_nombre: 'Ana Pérez',
+        documento: 'CL-004',
+        total_ingresos: 2,
+        total_duracion_minutos: 1420,
+        estancias: [{
+          estancia_id: 6,
+          placa: 'ABC123',
+          fecha_ingreso: '2026-11-21T14:00:00Z',
+          fecha_salida: '2026-11-21T14:03:00Z',
+          celda: 'A-01',
+          duracion_minutos: 3,
+        }],
+      },
+    };
+    http
+      .expectOne('/reportes/uso-estancia-mensual?mes=11&anio=2026&cliente_id=4&busqueda=ABC123')
+      .flush(detailReport);
+    fixture.detectChanges();
+    expect(root.textContent).toContain('Detalle de Ana Pérez');
+    expect(root.textContent).toContain('1.420 minutos (23 h 40 min) en 2 visitas');
+    expect(root.textContent).toContain('Fecha y hora de entrada');
   });
 });

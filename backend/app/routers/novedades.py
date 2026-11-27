@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.auth import get_current_user
 from app.database import get_session
+from app.models import Usuario
 from app.schemas.novedad import NovedadCreate, NovedadOut
 from app.services.novedad import create_novedad, list_novedades
 
@@ -27,5 +28,9 @@ def list_all(
 
 
 @router.post("", response_model=NovedadOut, status_code=201)
-def create(data: NovedadCreate, session: DatabaseSession) -> NovedadOut:
-    return create_novedad(session, data)
+def create(
+    data: NovedadCreate,
+    session: DatabaseSession,
+    current_user: Annotated[Usuario, Depends(get_current_user)],
+) -> NovedadOut:
+    return create_novedad(session, data, current_user)

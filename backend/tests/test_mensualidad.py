@@ -188,10 +188,15 @@ def test_rechazo_ingreso_estancia_cliente_inactivo():
     session.get.side_effect = lambda model_cls, pk: cliente_inactivo if model_cls is Cliente else None
 
     servicio = ServicioEstancia(session)
-    data = EntradaCrear(placa="XYZ789", celda_id=1, operador_id=1)
+    data = EntradaCrear(placa="XYZ789", celda_id=1)
 
     with pytest.raises(EstanciaError) as exc_info:
-        servicio.entrada(data)
+        servicio.entrada(
+            data,
+            current_user=_authenticated_user(
+                Operador(id=1, nombre="Operador", telefono="3001234567")
+            ),
+        )
 
     assert exc_info.value.status_code == 422
     assert "cliente asociado está inactivo" in exc_info.value.detail

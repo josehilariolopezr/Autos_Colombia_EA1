@@ -3,11 +3,10 @@ import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, ValidatorFn, Validators } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
-import { forkJoin } from 'rxjs';
 import { debounceTime, distinctUntilChanged } from 'rxjs/operators';
 import { Celda } from '../models/celda';
-import { Operador } from '../models/operador';
 import { EstadoVehiculo } from '../models/estancia';
+import { AuthService } from '../services/auth.service';
 import { EstanciasService } from '../services/estancias.service';
 import { TicketData, TicketIngresoComponent } from '../componentes/ticket-ingreso/ticket-ingreso';
 import { NovedadesService } from '../services/novedades.service';
@@ -30,7 +29,11 @@ export class ControlAcceso {
   readonly demoFinished = signal(false);
   private readonly api = inject(EstanciasService);
   private readonly novedadesApi = inject(NovedadesService);
+  private readonly auth = inject(AuthService);
   private readonly fb = inject(FormBuilder);
+  readonly currentUserName = computed(() => this.auth.currentUser()?.nombre || 'Usuario no disponible');
+  readonly currentUserRole = computed(() => this.auth.currentUser()?.rol || '—');
+  readonly hasLinkedOperator = computed(() => this.auth.currentUser()?.operador_id != null);
   
   // Variables para controlar la visibilidad y datos del ticket de salida
   readonly mostrarTicketSalida = signal<boolean>(false);
@@ -39,22 +42,19 @@ export class ControlAcceso {
   private readonly destroy = inject(DestroyRef);
   private readonly route = inject(ActivatedRoute);
   private pendingCellId: number | null = null;
+  private cellRequest = 0;
   private version = 0;
   
   readonly entrada = this.fb.group({
     placa: this.fb.nonNullable.control('', nonBlank),
     celda_id: this.fb.control<number | null>(null, Validators.required),
-    operador_id: this.fb.control<number | null>(null, Validators.required),
   });
   readonly consulta = this.fb.group({
     placa: this.fb.nonNullable.control('', nonBlank),
-    operador_id: this.fb.control<number | null>(null, Validators.required),
   });
-  
   readonly celdas = signal<Celda[]>([]);
-  readonly operadores = signal<Operador[]>([]);
-  readonly catalogLoading = signal(false);
-  readonly catalogError = signal('');
+  readonly celdasLoading = signal(false);
+  readonly celdasMessage = signal('');
   readonly saving = signal(false);
   readonly querying = signal(false);
   readonly busy = computed(() => this.saving() || this.querying());
@@ -97,34 +97,6 @@ export class ControlAcceso {
     this.entrada.controls.placa.valueChanges.pipe(
       debounceTime(350), distinctUntilChanged(), takeUntilDestroyed(this.destroy),
     ).subscribe((value) => this.consultarIngreso(value));
-    this.cargarCatalogos();
-  }
-
-  cargarCatalogos(): void {
-    if (this.catalogLoading() || this.saving()) return;
-    this.catalogLoading.set(true);
-    this.catalogError.set('');
-    this.entrada.controls.celda_id.reset();
-    this.entrada.controls.operador_id.reset();
-    this.consulta.controls.operador_id.reset();
-    forkJoin({ celdas: this.api.celdas(), operadores: this.api.operadores() })
-      .pipe(takeUntilDestroyed(this.destroy))
-      .subscribe({
-        next: (data) => {
-          this.celdas.set(data.celdas);
-          this.operadores.set(data.operadores);
-          this.applyPendingCell();
-          this.catalogLoading.set(false);
-        },
-        error: () => {
-          this.catalogLoading.set(false);
-          this.celdas.set([]);
-          this.operadores.set([]);
-          this.catalogError.set(
-            'No se pudieron cargar todas las opciones. Reintenta actualizar catálogos.',
-          );
-        },
-      });
   }
 
   private applyPendingCell(): void {
@@ -137,11 +109,26 @@ export class ControlAcceso {
 
   private consultarIngreso(value: string): void {
     const plate = placa(value);
+    const requestId = ++this.cellRequest;
     this.mensualidadIngreso.set('');
-    if (plate.length < 3) return;
+    this.celdas.set([]);
+    this.entrada.controls.celda_id.setValue(null);
+    this.celdasMessage.set('');
+    if (plate.length < 3) {
+      this.consultandoIngreso.set(false);
+      this.celdasLoading.set(false);
+      return;
+    }
     this.consultandoIngreso.set(true);
+    this.celdasLoading.set(true);
+    this.celdasMessage.set('Consultando celdas disponibles…');
     this.api.consultar(plate).pipe(takeUntilDestroyed(this.destroy)).subscribe({
       next: (result) => {
+        if (
+          requestId !== this.cellRequest ||
+          this.entrada.controls.placa.value.trim().toUpperCase() !== plate
+        )
+          return;
         this.consultandoIngreso.set(false);
         const owner = result.vehiculo.cliente;
         const dateParts = new Intl.DateTimeFormat('en-US', {
@@ -153,32 +140,57 @@ export class ControlAcceso {
         this.mensualidadIngreso.set(valid
           ? `Mensualidad vigente hasta ${this.fechaCorta(owner.vencimiento!)}`
           : 'Sin mensualidad vigente: el ingreso será rechazado.');
-        this.api.sugerirCelda(result.vehiculo.tipo).pipe(takeUntilDestroyed(this.destroy)).subscribe({
-          next: (cell) => {
-            if (this.entrada.controls.placa.value.trim().toUpperCase() === plate) {
-              this.entrada.controls.celda_id.setValue(cell.id);
-              this.mensualidadIngreso.set(this.mensualidadIngreso() + ` · Celda sugerida ${cell.codigo}`);
+        this.api.celdasDisponibles(result.vehiculo.tipo).pipe(takeUntilDestroyed(this.destroy)).subscribe({
+          next: (cells) => {
+            if (
+              requestId !== this.cellRequest ||
+              this.entrada.controls.placa.value.trim().toUpperCase() !== plate
+            )
+              return;
+            this.celdas.set(cells);
+            this.applyPendingCell();
+            const selectedCell =
+              cells.find((cell) => cell.id === this.entrada.controls.celda_id.value) ?? cells[0];
+            this.entrada.controls.celda_id.setValue(selectedCell?.id ?? null);
+            this.celdasLoading.set(false);
+            this.celdasMessage.set(
+              selectedCell ? '' : 'No hay celdas disponibles compatibles con este vehículo.',
+            );
+            if (selectedCell) {
+              this.mensualidadIngreso.set(
+                this.mensualidadIngreso() + ` · Celda sugerida ${selectedCell.codigo}`,
+              );
             }
           },
-          error: () => this.mensualidadIngreso.set(this.mensualidadIngreso() + ' · No hay celdas compatibles disponibles.'),
+          error: () => {
+            if (requestId !== this.cellRequest) return;
+            this.celdasLoading.set(false);
+            this.celdasMessage.set('No se pudieron cargar las celdas disponibles. Vuelve a consultar la placa.');
+          },
         });
       },
       error: (error: HttpErrorResponse) => {
+        if (requestId !== this.cellRequest) return;
         this.consultandoIngreso.set(false);
-        if (error.status === 404) this.mensualidadIngreso.set('Placa no registrada. Registra el vehículo antes del ingreso.');
+        this.celdasLoading.set(false);
+        if (error.status === 404) {
+          this.mensualidadIngreso.set('Placa no registrada. Registra el vehículo antes del ingreso.');
+          this.celdasMessage.set('Verifica la placa para buscar celdas compatibles.');
+        } else {
+          this.celdasMessage.set('No se pudo consultar la placa para buscar celdas disponibles.');
+        }
       },
     });
   }
 
   registrarEntrada(): void {
-    if (this.busy() || this.catalogLoading() || this.catalogError()) return;
+    if (this.busy() || !this.hasLinkedOperator()) return;
     this.entrada.markAllAsTouched();
     if (this.entrada.invalid) return;
     const raw = this.entrada.getRawValue();
     const data = {
       placa: placa(raw.placa),
       celda_id: raw.celda_id!,
-      operador_id: raw.operador_id!,
     };
     const codigo =
       this.celdas().find((c) => c.id === data.celda_id)?.codigo ?? String(data.celda_id);
@@ -234,7 +246,7 @@ export class ControlAcceso {
   }
 
   registrarSalida(): void {
-    if (this.busy() || this.catalogLoading() || this.catalogError()) return;
+    if (this.busy() || !this.hasLinkedOperator()) return;
     this.consulta.markAllAsTouched();
     const state = this.estado();
     const value = placa(this.consulta.controls.placa.value);
@@ -250,22 +262,30 @@ export class ControlAcceso {
     this.errorConsulta.set('');
     this.exitoSalida.set('');
     this.api
-      .salida({ placa: value, operador_id: this.consulta.controls.operador_id.value! })
+      .salida({ placa: value })
       .pipe(takeUntilDestroyed(this.destroy))
       .subscribe({
         next: (result) => {
           this.saving.set(false);
           if (version !== this.version) return;
           this.exitoSalida.set(
-            `Salida registrada: ${value}, celda ${state.estancia!.celda.codigo}, ${this.fecha(result.salida!)}.`,
+            `Salida registrada: ${result.placa}, celda ${result.celda}, ${this.fecha(result.fecha_salida)}. Estancia: ${result.duracion_formateada}; mensualidad, sin cobro por tiempo.`,
           );
           
           this.datosSalida = {
-            placa_vehiculo: value,
-            tipo_vehiculo: state.vehiculo.tipo,
-            codigo_celda: state.estancia!.celda.codigo,
-            nombre_operador:
-              this.operadores().find((operator) => operator.id === this.consulta.controls.operador_id.value)?.nombre ?? '—',
+            placa_vehiculo: result.placa,
+            tipo_vehiculo: result.tipo_vehiculo,
+            codigo_celda: result.celda,
+            nombre_cliente: result.cliente?.nombre,
+            documento_cliente: result.cliente?.documento,
+            estado_mensualidad: result.estado_mensualidad,
+            operador_ingreso: result.operador_ingreso,
+            operador_salida: result.operador_salida,
+            nombre_operador: result.operador_salida,
+            fecha_ingreso: result.fecha_ingreso,
+            fecha_salida: result.fecha_salida,
+            duracion_minutos: result.duracion_minutos,
+            duracion_formateada: result.duracion_formateada,
             tipo_ticket: 'SALIDA',
           };
           this.mostrarTicketSalida.set(true);
@@ -283,10 +303,14 @@ export class ControlAcceso {
 
   registrarNovedad(): void {
     const state = this.estado();
-    const operatorId = this.consulta.controls.operador_id.value;
+    const operatorId = this.auth.currentUser()?.operador_id;
     const descripcion = this.descripcionNovedad().trim();
-    if (!state || !operatorId || !descripcion) {
-      this.errorNovedad.set('Selecciona un operador y escribe la descripción de la novedad.');
+    if (!state || operatorId == null || !descripcion) {
+      this.errorNovedad.set(
+        operatorId == null
+          ? 'La cuenta autenticada no tiene un operador asociado. Solicita al administrador que lo vincule.'
+          : 'Escribe la descripción de la novedad.',
+      );
       return;
     }
     this.savingNovedad.set(true);
@@ -349,10 +373,21 @@ export class ControlAcceso {
   }
 
   private mensaje(error: HttpErrorResponse): string {
-    if ([400, 404, 409, 422].includes(error.status) && typeof error.error?.detail === 'string')
-      return error.error.detail;
-    if (error.status === 422)
-      return 'Datos inválidos. Revisa la placa y selecciona una celda y un operador válidos según la operación.';
-    return 'No se pudo conectar con el servicio. Consulta el vehículo antes de reintentar: la operación podría haberse completado.';
+    const detail = error.error?.detail;
+    if (typeof detail === 'string' && detail.trim()) return detail;
+    if (Array.isArray(detail)) {
+      const messages = detail
+        .map((item: unknown) => {
+          if (typeof item !== 'object' || item === null || !('msg' in item)) return '';
+          return typeof item.msg === 'string' ? item.msg : '';
+        })
+        .filter(Boolean);
+      if (messages.length) return messages.join(' ');
+    }
+    if (error.status === 0)
+      return 'No se pudo conectar con el servicio. Verifica la conexión y vuelve a intentar.';
+    if (error.status >= 500)
+      return `El servidor respondió con un error HTTP ${error.status}. Revisa los registros del backend para más información.`;
+    return `La solicitud falló con el código HTTP ${error.status}.`;
   }
 }

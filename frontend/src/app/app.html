@@ -5,6 +5,20 @@
         <span class="brand-icon"><img src="/autos-colombia-logo.png" alt="" /></span>
         <span class="brand-copy"><strong>Autos Colombia</strong><small>Gestión de parqueaderos</small></span>
       </a>
+      <div class="sidebar-profile">
+        <div class="operator-card">
+          <span class="avatar" [class.avatar-admin]="isAdmin()">{{ userInitials() }}</span>
+          <span class="operator-copy">
+            <strong>{{ currentUser()?.nombre || 'Usuario' }}</strong>
+            <small>{{ currentUser()?.rol === 'ADMINISTRADOR' ? 'Administrador' : 'Operador' }}</small>
+          </span>
+          <button class="logout-btn" type="button" (click)="logout()" title="Cerrar sesión" aria-label="Cerrar sesión">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>
+            </svg>
+          </button>
+        </div>
+      </div>
       <nav class="main-nav" aria-label="Navegación principal">
         <span class="nav-caption">OPERACIÓN</span>
         <a class="nav-item" routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }" ariaCurrentWhenActive="page"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg><span>Vista general</span></a>
@@ -21,20 +35,6 @@
           <a class="nav-item" routerLink="/configuracion" routerLinkActive="active" ariaCurrentWhenActive="page"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .4 1.8-2.8 2.8-1.9-.8-1.5.6-.7 1.6h-4l-.7-1.6-1.5-.6-1.9.8-2.8-2.8.8-1.9-.6-1.5-1.6-.7v-4l1.6-.7.6-1.5-.8-1.9 2.8-2.8 1.9.8 1.5-.6.7-1.6h4l.7 1.6 1.5.6 1.9-.8 2.8 2.8-.8 1.9.6 1.5 1.6.7v4l-1.6.7-.2 1.2Z"/></svg><span>Configuración</span></a>
         }
       </nav>
-      <div class="sidebar-footer">
-        <div class="operator-card">
-          <span class="avatar" [class.avatar-admin]="isAdmin()">{{ userInitials() }}</span>
-          <span class="operator-copy">
-            <strong>{{ currentUser()?.nombre || 'Usuario' }}</strong>
-            <small>{{ currentUser()?.rol === 'ADMINISTRADOR' ? 'Administrador' : 'Operador' }}</small>
-          </span>
-          <button class="logout-btn" type="button" (click)="logout()" title="Cerrar sesión" aria-label="Cerrar sesión">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>
-            </svg>
-          </button>
-        </div>
-      </div>
     </aside>
     <div class="content-shell">
       <header class="topbar">

@@ -13,7 +13,6 @@
 } @else {
 <main class="exit-page">
   <header class="exit-heading"><div><span class="eyebrow">CONTROL DE SALIDAS</span><h1>Registrar salida</h1><p>Busca el vehículo y consulta los datos de su estancia y propietario.</p></div></header>
-  @if (catalogError()) { <p class="notice error" role="alert">{{ catalogError() }} <button type="button" (click)="cargarCatalogos()">Reintentar</button></p> }
   @if (exitoSalida()) { <p class="notice success" role="status">{{ exitoSalida() }}</p> }
   <div class="exit-layout">
     <div class="exit-main">
@@ -62,10 +61,10 @@
         @if (state.vehiculo.cliente; as owner) { <div class="owner-summary"><strong>{{ owner.nombre }}</strong><span>{{ owner.codigo }}</span><a [href]="'tel:' + owner.telefono">{{ owner.telefono }}</a></div> }
         @else { <p class="hint">Este vehículo todavía no tiene un cliente asociado.</p> }
       } @else { <p class="hint">Al consultar una placa aparecerá aquí el contacto del propietario.</p> }
-      <label class="method-label" for="exit-operator">Operador que registra la salida</label>
-      <select id="exit-operator" [formControl]="consulta.controls.operador_id"><option [ngValue]="null">Selecciona un operador</option>@for (operator of operadores(); track operator.id) { <option [ngValue]="operator.id">{{ operator.nombre }} · OP-{{ operator.id.toString().padStart(3, '0') }}</option> }</select>
-      @if (consulta.controls.operador_id.touched && consulta.controls.operador_id.invalid) { <small class="field-error">Selecciona el operador para continuar.</small> }
-      <button class="confirm-exit" type="button" (click)="registrarSalida()" [disabled]="busy() || catalogLoading() || !estado()?.esta_dentro">Registrar salida</button>
+      <label class="method-label">Operador que registra la salida</label>
+      <div class="session-operator-info"><strong>{{ currentUserName() }}</strong><span class="role-badge">{{ currentUserRole() }}</span></div>
+      @if (!hasLinkedOperator()) { <small class="field-error">Esta cuenta no está vinculada a un operador. Un administrador debe editar este usuario en Gestión de Usuarios e ingresar el ID de un operador activo en “ID Operador Vinculado”. Después, cierra sesión y vuelve a entrar.</small> }
+      <button class="confirm-exit" type="button" (click)="registrarSalida()" [disabled]="busy() || !estado()?.esta_dentro || !hasLinkedOperator()">Registrar salida</button>
       @if (exitoNovedad()) { <p class="notice success" role="status">{{ exitoNovedad() }}</p> }
       <small class="release-note">La salida se guarda en PostgreSQL y libera la celda.</small>
       @if (saving()) { <p role="status">Guardando salida…</p> }
@@ -74,9 +73,9 @@
   <details class="entry-form-details"><summary>Registrar ingreso de un vehículo</summary>
     <form [formGroup]="entrada" (ngSubmit)="registrarEntrada()"><div class="form-grid">
       <div class="field"><label for="entry-plate">Placa</label><input id="entry-plate" formControlName="placa" />@if (consultandoIngreso()) {<small role="status">Consultando mensualidad y celda…</small>} @else if (mensualidadIngreso()) {<small [class.error-hint]="mensualidadIngreso().includes('rechazado') || mensualidadIngreso().includes('no registrada') || mensualidadIngreso().includes('Sin mensualidad')">{{ mensualidadIngreso() }}</small>}</div>
-      <div class="field"><label for="entry-cell">Celda</label><select id="entry-cell" formControlName="celda_id"><option [ngValue]="null">Selecciona una celda</option>@for (cell of celdas(); track cell.id) { @if (cell.estado === 'ACTIVA') { <option [ngValue]="cell.id">{{ cell.codigo }} · {{ cell.tipo }}</option> } }</select></div>
-      <div class="field"><label for="entry-operator">Operador</label><select id="entry-operator" formControlName="operador_id"><option [ngValue]="null">Selecciona un operador</option>@for (operator of operadores(); track operator.id) { <option [ngValue]="operator.id">{{ operator.nombre }}</option> }</select></div>
-    </div><button class="confirm-exit" type="submit" [disabled]="busy() || catalogLoading()">Registrar ingreso</button></form>
+      <div class="field"><label for="entry-cell">Celda</label><select id="entry-cell" formControlName="celda_id"><option [ngValue]="null">Selecciona una celda</option>@for (cell of celdas(); track cell.id) { <option [ngValue]="cell.id">{{ cell.codigo }} · {{ cell.tipo }}</option> }</select>@if (celdasMessage()) { <small [class.field-error]="!celdasLoading()" [attr.role]="celdasLoading() ? 'status' : 'alert'">{{ celdasMessage() }}</small> }</div>
+      <div class="field"><label>Operador responsable</label><div class="session-operator-info"><strong>{{ currentUserName() }}</strong><span class="role-badge">{{ currentUserRole() }}</span></div>@if (!hasLinkedOperator()) { <small class="field-error">Esta cuenta no está vinculada a un operador. Un administrador debe editar este usuario en Gestión de Usuarios e ingresar el ID de un operador activo en “ID Operador Vinculado”. Después, cierra sesión y vuelve a entrar.</small> }</div>
+    </div><button class="confirm-exit" type="submit" [disabled]="busy() || !hasLinkedOperator()">Registrar ingreso</button></form>
     @if (errorEntrada()) { <p class="notice error" role="alert">{{ errorEntrada() }}</p> } @if (exitoEntrada()) { <p class="notice success" role="status">{{ exitoEntrada() }}</p> }
   </details>
 </main>
@@ -86,5 +85,5 @@
   <app-ticket-ingreso [estancia]="datosSalida" (alCerrar)="mostrarTicketSalida.set(false)" />
 }
 @if (showNovedad()) {
-  <div class="modal-backdrop" (click)="showNovedad.set(false)"><section class="exit-card quick-novedad" role="dialog" aria-modal="true" aria-labelledby="quick-novedad-title" (click)="$event.stopPropagation()"><button type="button" class="modal-close" aria-label="Cerrar" (click)="showNovedad.set(false)">×</button><span class="eyebrow">{{ estado()?.vehiculo?.placa }}</span><h2 id="quick-novedad-title">Registrar novedad</h2><label for="quick-novedad-operator">Operador</label><select id="quick-novedad-operator" [formControl]="consulta.controls.operador_id"><option [ngValue]="null">Selecciona un operador</option>@for (operator of operadores(); track operator.id) {<option [ngValue]="operator.id">{{ operator.nombre }}</option>}</select><label for="quick-novedad-description">Descripción</label><textarea id="quick-novedad-description" rows="4" [value]="descripcionNovedad()" (input)="descripcionNovedad.set($any($event.target).value)"></textarea>@if (errorNovedad()) {<p class="notice error" role="alert">{{ errorNovedad() }}</p>}<button class="confirm-exit" type="button" [disabled]="savingNovedad()" (click)="registrarNovedad()">{{ savingNovedad() ? 'Guardando…' : 'Guardar novedad' }}</button></section></div>
+  <div class="modal-backdrop" (click)="showNovedad.set(false)"><section class="exit-card quick-novedad" role="dialog" aria-modal="true" aria-labelledby="quick-novedad-title" (click)="$event.stopPropagation()"><button type="button" class="modal-close" aria-label="Cerrar" (click)="showNovedad.set(false)">×</button><span class="eyebrow">{{ estado()?.vehiculo?.placa }}</span><h2 id="quick-novedad-title">Registrar novedad</h2><label>Operador responsable</label><div class="session-operator-info"><strong>{{ currentUserName() }}</strong><span class="role-badge">{{ currentUserRole() }}</span></div>@if (!hasLinkedOperator()) {<small class="field-error">Esta cuenta no tiene un operador asociado. Solicita al administrador que lo vincule.</small>}<label for="quick-novedad-description">Descripción</label><textarea id="quick-novedad-description" rows="4" [value]="descripcionNovedad()" (input)="descripcionNovedad.set($any($event.target).value)"></textarea>@if (errorNovedad()) {<p class="notice error" role="alert">{{ errorNovedad() }}</p>}<button class="confirm-exit" type="button" [disabled]="savingNovedad() || !hasLinkedOperator()" (click)="registrarNovedad()">{{ savingNovedad() ? 'Guardando…' : 'Guardar novedad' }}</button></section></div>
 }

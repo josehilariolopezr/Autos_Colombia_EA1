@@ -27,9 +27,19 @@ describe('Navegación', () => {
 
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const sidebar = root.querySelector('.sidebar');
+    expect(sidebar?.children[1].classList.contains('sidebar-profile')).toBe(true);
+    expect(sidebar?.children[2].classList.contains('main-nav')).toBe(true);
+    expect(root.querySelector('.sidebar-footer')).toBeNull();
+    expect(root.querySelector('.sidebar-profile .operator-copy')?.textContent).toContain(
+      'Administrador',
+    );
+    expect(root.querySelector('.sidebar-profile .logout-btn')?.getAttribute('aria-label')).toBe(
+      'Cerrar sesión',
+    );
     expect(
-      (fixture.nativeElement as HTMLElement).querySelector('a[href="/gestion/vehiculos"]')
-        ?.textContent,
+      root.querySelector('a[href="/gestion/vehiculos"]')?.textContent,
     ).toBe('Vehículos');
   });
 
@@ -54,7 +64,13 @@ describe('Navegación', () => {
 
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
-    const navItems = (fixture.nativeElement as HTMLElement).querySelectorAll('a.nav-item');
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.sidebar-profile .operator-copy')?.textContent).toContain(
+      'Operador',
+    );
+    expect(root.querySelector('.sidebar-profile .avatar')?.textContent?.trim()).toBe('OU');
+    expect(root.querySelector('.sidebar-footer')).toBeNull();
+    const navItems = root.querySelectorAll('a.nav-item');
     const hasUsersLink = Array.from(navItems).some((el) => el.textContent?.includes('Usuarios'));
     expect(hasUsersLink).toBe(false);
     expect(Array.from(navItems).map((el) => el.textContent?.trim())).toEqual([

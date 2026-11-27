@@ -33,4 +33,41 @@
       <div class="table-scroll"><table><thead><tr><th>Fecha y hora de pago</th><th>Operador</th><th>Cliente</th><th>Placa</th><th>Método de pago</th><th>Valor</th><th>Vigencia</th></tr></thead><tbody>@for (payment of payments(); track payment.id) {<tr><td>{{ date(payment.fecha_pago) }}</td><td>{{ payment.operador_nombre }}</td><td>{{ payment.cliente_nombre }}</td><td>{{ payment.placa }}</td><td>{{ payment.metodo_pago }}</td><td>{{ cop(payment.valor) }}</td><td>{{ calendarDate(payment.fecha_inicio) }} a {{ calendarDate(payment.fecha_fin) }}</td></tr>} @empty {<tr><td colspan="7">No hay pagos de mensualidad registrados.</td></tr>}</tbody></table></div>
     </section>
   }
+  <section class="report-panel monthly-use-panel">
+    <h2>Uso y Estancia Mensual por Cliente</h2>
+    <p>El periodo se asigna por fecha de ingreso. Las estancias abiertas muestran el tiempo transcurrido hasta la consulta.</p>
+    <form class="monthly-filters" (submit)="applyMonthlyFilters(); $event.preventDefault()">
+      <label>Mes / Año<input type="month" name="periodo" [value]="monthlyPeriod()" (input)="monthlyPeriod.set($any($event.target).value)" required /></label>
+      <label class="monthly-search">Buscar cliente, documento/código o placa<input type="search" name="cliente-busqueda" placeholder="Nombre, código o placa" [value]="monthlySearch()" (input)="monthlySearch.set($any($event.target).value)" /></label>
+      <button type="submit" [disabled]="monthlyUsageLoading()">Consultar</button>
+    </form>
+    @if (monthlyUsageLoading()) { <p role="status">Calculando tiempos de estancia…</p> }
+    @if (monthlyUsageError()) { <p class="report-error" role="alert">{{ monthlyUsageError() }}</p> }
+    @if (monthlyUsage(); as usage) {
+      <h3>Ranking y resumen general del mes</h3>
+      <div class="table-scroll"><table><thead><tr><th>Posición</th><th>Cliente</th><th>Documento / código</th><th>Placa(s)</th><th>Ingresos</th><th>Tiempo total</th><th>Promedio por visita</th></tr></thead><tbody>
+        @for (client of usage.ranking; track client.cliente_id) {
+          <tr [class.selected-client]="selectedClientId() === client.cliente_id">
+            <td>{{ client.posicion }}</td>
+            <td><button class="client-select" type="button" (click)="selectMonthlyClient(client.cliente_id)">{{ client.cliente_nombre }}</button></td>
+            <td>{{ client.documento }}</td>
+            <td>{{ client.placas.join(', ') }}</td>
+            <td>{{ client.total_ingresos }}</td>
+            <td>{{ minutes(client.total_duracion_minutos) }}</td>
+            <td>{{ minutes(client.promedio_minutos_visita) }}</td>
+          </tr>
+        } @empty { <tr><td colspan="7">No hay estancias para el periodo y filtro seleccionados.</td></tr> }
+      </tbody></table></div>
+      @if (usage.detalle_cliente; as detail) {
+        <section class="client-month-detail">
+          <div class="detail-heading"><div><h3>Detalle de {{ detail.cliente_nombre }}</h3><p>Documento / código: {{ detail.documento }}</p></div><div class="detail-actions no-print"><button type="button" (click)="exportMonthlyDetail()">Exportar CSV</button><button type="button" (click)="printMonthlyDetail()">Imprimir</button><button type="button" class="secondary-button" (click)="clearMonthlyClient()">Volver al ranking</button></div></div>
+          <div class="table-scroll"><table><thead><tr><th>Fecha y hora de entrada</th><th>Fecha y hora de salida</th><th>Placa</th><th>Celda utilizada</th><th>Tiempo de estancia</th></tr></thead><tbody>
+            @for (stay of detail.estancias; track stay.estancia_id) {
+              <tr><td>{{ date(stay.fecha_ingreso) }}</td><td>{{ stay.fecha_salida ? date(stay.fecha_salida) : 'En curso' }}</td><td>{{ stay.placa }}</td><td>{{ stay.celda }}</td><td>{{ minutes(stay.duracion_minutos) }}</td></tr>
+            } @empty { <tr><td colspan="5">No hay estancias detalladas para este cliente en el periodo.</td></tr> }
+          </tbody><tfoot><tr><th colspan="5">Total estancia mensual: {{ minutes(detail.total_duracion_minutos) }} en {{ detail.total_ingresos }} visitas</th></tr></tfoot></table></div>
+        </section>
+      }
+    }
+  </section>
 </main>

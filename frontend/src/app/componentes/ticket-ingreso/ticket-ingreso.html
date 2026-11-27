@@ -37,6 +37,17 @@
           <div class="detail-row amount-row"><span>VALOR PAGADO</span><strong>{{ formatCop(estancia.valor) }}</strong></div>
           <div class="detail-row"><span>MÉTODO DE PAGO</span><strong>{{ estancia.metodo_pago }}</strong></div>
           <div class="detail-row"><span>VIGENCIA</span><strong>{{ estancia.fecha_inicio ? estancia.fecha_inicio + ' al ' + estancia.fecha_fin : estancia.fecha_fin }}</strong></div>
+        } @else if (estancia?.tipo_ticket === 'SALIDA') {
+          <div class="detail-row"><span>CELDA</span><strong>{{ estancia.codigo_celda || '—' }}</strong></div>
+          <div class="detail-row"><span>CLIENTE</span><strong>{{ estancia.cliente_nombre || 'Sin cliente asociado' }}</strong></div>
+          <div class="detail-row"><span>DOCUMENTO / CÓDIGO</span><strong>{{ estancia.documento_cliente || '—' }}</strong></div>
+          <div class="detail-row"><span>OPERADOR INGRESO</span><strong>{{ estancia.operador_ingreso || '—' }}</strong></div>
+          <div class="detail-row"><span>OPERADOR SALIDA</span><strong>{{ estancia.operador_salida || estancia.nombre_operador || '—' }}</strong></div>
+          <div class="detail-row"><span>FECHA</span><strong>{{ fechaEstancia(estancia.fecha_salida) }}</strong></div>
+          <div class="detail-row"><span>HORA DE INGRESO</span><strong>{{ horaEstancia(estancia.fecha_ingreso) }} · Bogotá</strong></div>
+          <div class="detail-row"><span>HORA DE SALIDA</span><strong>{{ horaEstancia(estancia.fecha_salida) }} · Bogotá</strong></div>
+          <div class="detail-row stay-duration-row"><span>LAPSO DE ESTANCIA</span><strong>{{ duracionEstancia() }}</strong></div>
+          <p class="permanence-note">Control de permanencia – {{ estancia.estado_mensualidad || 'Mensualidad vigente / Sin cobro por tiempo' }} ($0 a cobrar)</p>
         } @else {
           @if (estancia?.codigo_celda) {
             <div class="detail-row"><span>CELDA ASIGNADA</span><strong>{{ estancia.codigo_celda }}</strong></div>

@@ -2,7 +2,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session, joinedload
 
-from app.models import Estancia, Novedad, Operador, Vehiculo
+from app.models import Estancia, Novedad, Operador, Usuario, Vehiculo
 from app.schemas.novedad import NovedadCreate, NovedadOut
 
 
@@ -48,12 +48,21 @@ def list_novedades(
         raise NovedadError(503, "No se pudieron consultar las novedades.") from None
 
 
-def create_novedad(session: Session, data: NovedadCreate) -> NovedadOut:
+def create_novedad(
+    session: Session,
+    data: NovedadCreate,
+    current_user: Usuario,
+) -> NovedadOut:
     try:
+        if current_user.operador_id is None:
+            raise NovedadError(
+                400,
+                "La cuenta autenticada no está vinculada a un operador. Solicita al administrador que asocie un operador activo en Gestión de Usuarios.",
+            )
         vehicle = session.get(Vehiculo, data.vehiculo_id)
         if vehicle is None:
             raise NovedadError(404, "Vehículo no encontrado.")
-        operator = session.get(Operador, data.operador_id)
+        operator = session.get(Operador, current_user.operador_id)
         if operator is None:
             raise NovedadError(404, "Operador no encontrado.")
         if not operator.activo:

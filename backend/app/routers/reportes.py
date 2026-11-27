@@ -6,8 +6,16 @@ from sqlalchemy.orm import Session
 
 from app.auth import get_current_user
 from app.database import get_session
-from app.schemas.reporte import AuditoriaPagosRespuesta, ReporteOperativoRespuesta
-from app.services.reporte import get_auditoria_pagos, get_reporte_operativo
+from app.schemas.reporte import (
+    AuditoriaPagosRespuesta,
+    ReporteOperativoRespuesta,
+    UsoEstanciaMensualRespuesta,
+)
+from app.services.reporte import (
+    get_auditoria_pagos,
+    get_reporte_estancia_mensual,
+    get_reporte_operativo,
+)
 
 router = APIRouter(
     prefix="/reportes",
@@ -28,6 +36,23 @@ def reportes_operativos(
         session,
         fecha=fecha,
         operador_id=operador_id,
+        busqueda=busqueda,
+    )
+
+
+@router.get("/uso-estancia-mensual", response_model=UsoEstanciaMensualRespuesta)
+def uso_estancia_mensual(
+    session: DatabaseSession,
+    mes: Annotated[int, Query(ge=1, le=12)],
+    anio: Annotated[int, Query(ge=1, le=9998)],
+    cliente_id: Annotated[int | None, Query(ge=1)] = None,
+    busqueda: Annotated[str | None, Query(max_length=100)] = None,
+) -> UsoEstanciaMensualRespuesta:
+    return get_reporte_estancia_mensual(
+        session,
+        mes=mes,
+        anio=anio,
+        cliente_id=cliente_id,
         busqueda=busqueda,
     )
 

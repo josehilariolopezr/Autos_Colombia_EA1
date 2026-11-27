@@ -53,3 +53,39 @@ class PagoMensualidadReporteItem(BaseModel):
 class ReporteOperativoRespuesta(BaseModel):
     estancias_recientes: list[EstanciaReporteItem]
     pagos_mensualidad: list[PagoMensualidadReporteItem]
+
+
+class UsoEstanciaClienteItem(BaseModel):
+    posicion: int
+    cliente_id: int
+    cliente_nombre: str
+    documento: str
+    placas: list[str]
+    total_ingresos: int
+    total_duracion_minutos: int
+    promedio_minutos_visita: int
+
+
+class UsoEstanciaDetalleItem(BaseModel):
+    estancia_id: int
+    placa: str
+    fecha_ingreso: datetime
+    fecha_salida: datetime | None
+    celda: str
+    duracion_minutos: int
+
+
+class UsoEstanciaClienteDetalle(BaseModel):
+    cliente_id: int
+    cliente_nombre: str
+    documento: str
+    total_ingresos: int
+    total_duracion_minutos: int
+    estancias: list[UsoEstanciaDetalleItem]
+
+
+class UsoEstanciaMensualRespuesta(BaseModel):
+    mes: int
+    anio: int
+    ranking: list[UsoEstanciaClienteItem]
+    detalle_cliente: UsoEstanciaClienteDetalle | None

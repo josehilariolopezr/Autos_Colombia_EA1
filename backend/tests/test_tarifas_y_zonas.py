@@ -36,3 +36,19 @@ def test_sugerir_celda_usa_la_zona_del_tipo_de_vehiculo(tipo, codigo):
     suggested = ServicioEstancia(session).sugerir_celda(tipo)
 
     assert suggested.codigo == codigo
+
+
+def test_celdas_disponibles_filtra_por_zona_y_consulta_solo_activas_libres():
+    cells = [
+        Celda(id=1, codigo="A-01", tipo="AUTOMOVIL", estado="ACTIVA"),
+        Celda(id=2, codigo="M-01", tipo="MOTO", estado="ACTIVA"),
+    ]
+    session = MagicMock()
+    session.scalars.return_value = cells
+
+    available = ServicioEstancia(session).celdas_disponibles("MOTO")
+
+    assert [cell.codigo for cell in available] == ["M-01"]
+    statement = str(session.scalars.call_args.args[0]).lower()
+    assert "celda.estado = " in statement
+    assert "estancia.salida is null" in statement

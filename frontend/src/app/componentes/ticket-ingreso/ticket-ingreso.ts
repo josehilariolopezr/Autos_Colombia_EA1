@@ -15,6 +15,15 @@ export interface TicketData {
   fecha_inicio?: string;
   fecha_fin?: string;
   es_mensualidad?: boolean;
+  cliente_nombre?: string;
+  documento_cliente?: string;
+  estado_mensualidad?: string;
+  operador_ingreso?: string;
+  operador_salida?: string;
+  fecha_ingreso?: string;
+  fecha_salida?: string;
+  duracion_minutos?: number;
+  duracion_formateada?: string;
 }
 
 @Component({
@@ -61,6 +70,31 @@ export class TicketIngresoComponent {
       hour12: true,
       timeZone: 'America/Bogota',
     }).format(new Date(this.estancia.fecha_pago));
+  }
+
+  fechaEstancia(value: string | undefined): string {
+    if (!value) return '—';
+    return new Intl.DateTimeFormat('es-CO', {
+      dateStyle: 'medium',
+      timeZone: 'America/Bogota',
+    }).format(new Date(value));
+  }
+
+  horaEstancia(value: string | undefined): string {
+    if (!value) return '—';
+    return new Intl.DateTimeFormat('es-CO', {
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+      timeZone: 'America/Bogota',
+    }).format(new Date(value));
+  }
+
+  duracionEstancia(): string {
+    const minutes = this.estancia?.duracion_minutos;
+    if (minutes === undefined) return '—';
+    if (minutes < 60) return `${minutes} minutos`;
+    return `${minutes} minutos (${Math.floor(minutes / 60)} h ${minutes % 60} min)`;
   }
 
   cerrarModal(): void {

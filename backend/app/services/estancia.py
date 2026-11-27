@@ -4,12 +4,20 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import and_, select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload, selectinload
 
-from app.models import Celda, Cliente, Estancia, Operador, Vehiculo, required_text
-from app.schemas.celda import CeldaRespuesta
+from app.models import (
+    Celda,
+    Cliente,
+    Estancia,
+    Operador,
+    Usuario,
+    Vehiculo,
+    calcular_duracion_minutos,
+    required_text,
+)
 from app.schemas.estancia import (
-    EntradaCrear, SalidaCrear, EstanciaRespuesta, EstanciaAbiertaRespuesta,
+    EntradaCrear, SalidaCrear, EstanciaRespuesta, EstanciaSalidaRespuesta, EstanciaAbiertaRespuesta,
     EstadoVehiculoRespuesta,
 )
 from app.schemas.vehiculo import VehiculoRespuesta
@@ -55,6 +63,13 @@ def transaccion(operation):
     return wrapped
 
 
+def formato_duracion(duracion_minutos: int) -> str:
+    if duracion_minutos < 60:
+        return f"{duracion_minutos} min"
+    horas, minutos = divmod(duracion_minutos, 60)
+    return f"{horas} h {minutos} min ({duracion_minutos} min)"
+
+
 class ServicioEstancia:
     def __init__(self, session: Session) -> None:
         self.session = session
@@ -73,8 +88,16 @@ class ServicioEstancia:
             raise EstanciaError(400, "El operador está inactivo y no puede registrar movimientos.")
         return operador
 
+    def _operador_autenticado(self, current_user: Usuario) -> Operador:
+        if current_user.operador_id is None:
+            raise EstanciaError(
+                400,
+                "La cuenta autenticada no está vinculada a un operador. Solicita al administrador que la vincule en Gestión de Usuarios.",
+            )
+        return self._operador(current_user.operador_id)
+
     @transaccion
-    def entrada(self, data: EntradaCrear) -> EstanciaRespuesta:
+    def entrada(self, data: EntradaCrear, current_user: Usuario) -> EstanciaRespuesta:
         vehiculo = self._vehiculo(data.placa)
         if not vehiculo.activo:
             raise EstanciaError(422, "El vehículo está inactivo. Reactívalo antes de registrar el ingreso.")
@@ -94,7 +117,7 @@ class ServicioEstancia:
         zona_celda = celda.codigo.split("-", maxsplit=1)[0].upper()
         if zona_celda not in ZONAS_POR_TIPO[vehiculo.tipo]:
             raise EstanciaError(422, "La celda seleccionada no es compatible con el tipo de vehículo.")
-        operador = self._operador(data.operador_id)
+        operador = self._operador_autenticado(current_user)
         if self.session.scalar(select(Estancia.id).where(
             Estancia.vehiculo_id == vehiculo.id, Estancia.salida.is_(None)
         )) is not None:
@@ -103,14 +126,19 @@ class ServicioEstancia:
             Estancia.celda_id == celda.id, Estancia.salida.is_(None)
         )) is not None:
             raise EstanciaError(409, "La celda está ocupada.")
-        estancia = Estancia(vehiculo_id=vehiculo.id, celda_id=celda.id,
-                            operador_entrada_id=operador.id, entrada=datetime.now(timezone.utc))
+        estancia = Estancia(
+            vehiculo_id=vehiculo.id,
+            celda_id=celda.id,
+            operador_entrada_id=operador.id,
+            operador_entrada=operador,
+            entrada=datetime.now(timezone.utc),
+        )
         self.session.add(estancia)
         # Los índices únicos deciden también cuando dos solicitudes superan las consultas previas.
         self.session.flush()
         return EstanciaRespuesta.model_validate(estancia)
 
-    def sugerir_celda(self, tipo: str) -> Celda:
+    def celdas_disponibles(self, tipo: str) -> list[Celda]:
         zonas = ZONAS_POR_TIPO[tipo]
         statement = (
             select(Celda)
@@ -119,47 +147,113 @@ class ServicioEstancia:
             .order_by(Celda.codigo, Celda.id)
         )
         try:
-            for cell in self.session.scalars(statement):
-                if cell.codigo.split("-", maxsplit=1)[0].upper() in zonas:
-                    return cell
+            return [
+                cell
+                for cell in self.session.scalars(statement)
+                if cell.codigo.split("-", maxsplit=1)[0].upper() in zonas
+            ]
         except SQLAlchemyError:
             self.session.rollback()
-            raise EstanciaError(503, "No se pudo buscar una celda compatible.") from None
+            raise EstanciaError(503, "No se pudieron consultar las celdas disponibles.") from None
+
+    def sugerir_celda(self, tipo: str) -> Celda:
+        cells = self.celdas_disponibles(tipo)
+        if cells:
+            return cells[0]
         raise EstanciaError(404, "No hay celdas activas disponibles para ese tipo de vehículo.")
 
     @transaccion
-    def salida(self, data: SalidaCrear) -> EstanciaRespuesta:
+    def salida(self, data: SalidaCrear, current_user: Usuario) -> EstanciaSalidaRespuesta:
         vehiculo = self._vehiculo(data.placa)
-        operador = self._operador(data.operador_id)
+        operador = self._operador_autenticado(current_user)
         # PostgreSQL vuelve a evaluar salida IS NULL tras esperar el bloqueo.
-        estancia = self.session.scalar(select(Estancia).where(
-            Estancia.vehiculo_id == vehiculo.id, Estancia.salida.is_(None)
-        ).with_for_update())
+        statement = (
+            select(Estancia)
+            .where(Estancia.vehiculo_id == vehiculo.id, Estancia.salida.is_(None))
+            .options(
+                selectinload(Estancia.vehiculo).selectinload(Vehiculo.cliente),
+                selectinload(Estancia.celda),
+                selectinload(Estancia.operador_entrada),
+                selectinload(Estancia.operador_salida),
+            )
+            .with_for_update()
+        )
+        estancia = self.session.scalar(statement)
         if estancia is None:
             raise EstanciaError(409, "El vehículo no tiene una estancia abierta.")
+        fecha_salida = datetime.now(timezone.utc)
         try:
-            estancia.cerrar(datetime.now(timezone.utc), operador)
+            estancia.cerrar(fecha_salida, operador)
         except ValueError:
             raise EstanciaError(409, "No se puede cerrar la estancia con su estado o fecha actuales.") from None
         self.session.flush()
-        return EstanciaRespuesta.model_validate(estancia)
+        duracion_minutos = estancia.duracion_minutos
+        if duracion_minutos is None:
+            raise EstanciaError(500, "No se pudo calcular la duración de la estancia.")
+        cliente = estancia.vehiculo.cliente
+        mensualidad_vigente = (
+            cliente is not None
+            and cliente.activo
+            and cliente.vencimiento is not None
+            and cliente.vencimiento >= fecha_salida.astimezone(ZoneInfo("America/Bogota")).date()
+        )
+        estado_mensualidad = (
+            "Mensualidad activa / Sin cobro por tiempo"
+            if mensualidad_vigente
+            else "Mensualidad no vigente / Sin cobro por tiempo"
+        )
+        if cliente is None:
+            estado_mensualidad = "Sin cliente asociado / Sin cobro por tiempo"
+
+        return EstanciaSalidaRespuesta(
+            id=estancia.id,
+            vehiculo_id=estancia.vehiculo_id,
+            celda_id=estancia.celda_id,
+            entrada=estancia.entrada,
+            salida=fecha_salida,
+            duracion_minutos=duracion_minutos,
+            operador_entrada_id=estancia.operador_entrada_id,
+            operador_salida_id=estancia.operador_salida_id,
+            operador_entrada_nombre=estancia.operador_entrada.nombre,
+            operador_salida_nombre=estancia.operador_salida.nombre,
+            placa=estancia.vehiculo.placa,
+            tipo_vehiculo=estancia.vehiculo.tipo,
+            celda=estancia.celda.codigo,
+            cliente=(
+                {"nombre": cliente.nombre, "documento": cliente.codigo}
+                if cliente is not None
+                else None
+            ),
+            estado_mensualidad=estado_mensualidad,
+            operador_ingreso=estancia.operador_entrada.nombre,
+            operador_salida=estancia.operador_salida.nombre,
+            fecha_ingreso=estancia.entrada,
+            fecha_salida=fecha_salida,
+            duracion_formateada=formato_duracion(duracion_minutos),
+        )
 
     @transaccion
     def consultar(self, placa: str) -> EstadoVehiculoRespuesta:
         placa = required_text(placa, "placa").upper()
-        # Una sola consulta da un estado consistente de vehículo, estancia y celda.
-        row = self.session.execute(select(Vehiculo, Estancia, Celda).outerjoin(
-            Estancia, and_(Estancia.vehiculo_id == Vehiculo.id, Estancia.salida.is_(None))
-        ).outerjoin(Celda, Celda.id == Estancia.celda_id).where(Vehiculo.placa == placa)).one_or_none()
+        statement = (
+            select(Vehiculo, Estancia)
+            .outerjoin(
+                Estancia,
+                and_(Estancia.vehiculo_id == Vehiculo.id, Estancia.salida.is_(None)),
+            )
+            .options(
+                joinedload(Vehiculo.cliente),
+                joinedload(Estancia.celda),
+                joinedload(Estancia.operador_entrada),
+            )
+            .where(Vehiculo.placa == placa)
+        )
+        row = self.session.execute(statement).one_or_none()
         if row is None:
             raise EstanciaError(404, "Vehículo no encontrado.")
-        vehiculo, estancia, celda = row
+        vehiculo, estancia = row
         abierta = None
         if estancia is not None:
-            abierta = EstanciaAbiertaRespuesta(
-                **EstanciaRespuesta.model_validate(estancia).model_dump(),
-                celda=CeldaRespuesta.model_validate(celda),
-                operador_entrada=estancia.operador_entrada,
-            )
+            abierta = EstanciaAbiertaRespuesta.model_validate(estancia)
         return EstadoVehiculoRespuesta(vehiculo=VehiculoRespuesta.model_validate(vehiculo),
                                        esta_dentro=estancia is not None, estancia=abierta)

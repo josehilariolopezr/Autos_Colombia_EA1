@@ -1,17 +1,21 @@
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, aliased, joinedload
 
-from app.models import Celda, Cliente, Estancia, Operador, PagoMensualidad, Vehiculo
+from app.models import Celda, Cliente, Estancia, Operador, PagoMensualidad, Vehiculo, calcular_duracion_minutos
 from app.schemas.reporte import (
     AuditoriaPagoItem,
     AuditoriaPagosRespuesta,
     EstanciaReporteItem,
     PagoMensualidadReporteItem,
     ReporteOperativoRespuesta,
+    UsoEstanciaClienteDetalle,
+    UsoEstanciaClienteItem,
+    UsoEstanciaDetalleItem,
+    UsoEstanciaMensualRespuesta,
 )
 
 
@@ -111,6 +115,122 @@ def get_reporte_operativo(
     except SQLAlchemyError:
         session.rollback()
         raise ReporteError(503, "No se pudieron consultar los reportes operativos.") from None
+
+
+def get_reporte_estancia_mensual(
+    session: Session,
+    mes: int,
+    anio: int,
+    cliente_id: int | None = None,
+    busqueda: str | None = None,
+) -> UsoEstanciaMensualRespuesta:
+    bogota_tz = ZoneInfo("America/Bogota")
+    fecha_inicio = datetime(anio, mes, 1, tzinfo=bogota_tz)
+    if mes == 12:
+        fecha_fin = datetime(anio + 1, 1, 1, tzinfo=bogota_tz)
+    else:
+        fecha_fin = datetime(anio, mes + 1, 1, tzinfo=bogota_tz)
+    statement = (
+        select(Estancia, Vehiculo, Celda, Cliente)
+        .join(Vehiculo, Vehiculo.id == Estancia.vehiculo_id)
+        .join(Celda, Celda.id == Estancia.celda_id)
+        .join(Cliente, Cliente.id == Vehiculo.cliente_id)
+        .where(Estancia.entrada >= fecha_inicio, Estancia.entrada < fecha_fin)
+        .order_by(Estancia.entrada, Estancia.id)
+    )
+
+    try:
+        ahora = datetime.now(timezone.utc)
+        estancias_por_cliente: dict[
+            int,
+            list[tuple[Estancia, Vehiculo, Celda, Cliente, int]],
+        ] = {}
+        for estancia, vehiculo, celda, cliente in session.execute(statement).all():
+            duracion = (
+                estancia.duracion_minutos
+                if estancia.duracion_minutos is not None
+                else calcular_duracion_minutos(estancia.entrada, ahora)
+            )
+            estancias_por_cliente.setdefault(cliente.id, []).append(
+                (estancia, vehiculo, celda, cliente, duracion)
+            )
+
+        termino = busqueda.strip().casefold() if busqueda and busqueda.strip() else ""
+        if cliente_id is not None:
+            ids_incluidos = {cliente_id} if cliente_id in estancias_por_cliente else set()
+        elif termino:
+            ids_incluidos = {
+                identificador
+                for identificador, filas in estancias_por_cliente.items()
+                if termino in filas[0][3].nombre.casefold()
+                or termino in filas[0][3].codigo.casefold()
+                or any(termino in fila[1].placa.casefold() for fila in filas)
+            }
+        else:
+            ids_incluidos = set(estancias_por_cliente)
+
+        filas_ranking: list[tuple[Cliente, list[tuple[Estancia, Vehiculo, Celda, Cliente, int]]]] = []
+        for identificador in ids_incluidos:
+            filas = estancias_por_cliente[identificador]
+            filas_ranking.append((filas[0][3], filas))
+        filas_ranking.sort(
+            key=lambda item: (
+                -sum(fila[4] for fila in item[1]),
+                -len(item[1]),
+                item[0].nombre.casefold(),
+            )
+        )
+
+        ranking = [
+            UsoEstanciaClienteItem(
+                posicion=posicion,
+                cliente_id=cliente.id,
+                cliente_nombre=cliente.nombre,
+                documento=cliente.codigo,
+                placas=sorted({fila[1].placa for fila in filas}),
+                total_ingresos=len(filas),
+                total_duracion_minutos=sum(fila[4] for fila in filas),
+                promedio_minutos_visita=round(sum(fila[4] for fila in filas) / len(filas)),
+            )
+            for posicion, (cliente, filas) in enumerate(filas_ranking, start=1)
+        ]
+
+        detalle_cliente = None
+        if cliente_id is not None and cliente_id in estancias_por_cliente:
+            filas = sorted(
+                estancias_por_cliente[cliente_id],
+                key=lambda fila: (fila[0].entrada, fila[0].id),
+            )
+            cliente = filas[0][3]
+            total_duracion = sum(fila[4] for fila in filas)
+            detalle_cliente = UsoEstanciaClienteDetalle(
+                cliente_id=cliente.id,
+                cliente_nombre=cliente.nombre,
+                documento=cliente.codigo,
+                total_ingresos=len(filas),
+                total_duracion_minutos=total_duracion,
+                estancias=[
+                    UsoEstanciaDetalleItem(
+                        estancia_id=estancia.id,
+                        placa=vehiculo.placa,
+                        fecha_ingreso=estancia.entrada,
+                        fecha_salida=estancia.salida,
+                        celda=celda.codigo,
+                        duracion_minutos=duracion,
+                    )
+                    for estancia, vehiculo, celda, _, duracion in filas
+                ],
+            )
+
+        return UsoEstanciaMensualRespuesta(
+            mes=mes,
+            anio=anio,
+            ranking=ranking,
+            detalle_cliente=detalle_cliente,
+        )
+    except SQLAlchemyError:
+        session.rollback()
+        raise ReporteError(503, "No se pudo consultar el uso mensual de estancias.") from None
 
 
 def get_auditoria_pagos(

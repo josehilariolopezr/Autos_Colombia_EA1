@@ -46,3 +46,39 @@ export interface ReporteOperativoRespuesta {
   estancias_recientes: EstanciaReporteItem[];
   pagos_mensualidad: PagoMensualidadReporteItem[];
 }
+
+export interface UsoEstanciaClienteItem {
+  posicion: number;
+  cliente_id: number;
+  cliente_nombre: string;
+  documento: string;
+  placas: string[];
+  total_ingresos: number;
+  total_duracion_minutos: number;
+  promedio_minutos_visita: number;
+}
+
+export interface UsoEstanciaDetalleItem {
+  estancia_id: number;
+  placa: string;
+  fecha_ingreso: string;
+  fecha_salida: string | null;
+  celda: string;
+  duracion_minutos: number;
+}
+
+export interface UsoEstanciaClienteDetalle {
+  cliente_id: number;
+  cliente_nombre: string;
+  documento: string;
+  total_ingresos: number;
+  total_duracion_minutos: number;
+  estancias: UsoEstanciaDetalleItem[];
+}
+
+export interface UsoEstanciaMensualRespuesta {
+  mes: number;
+  anio: number;
+  ranking: UsoEstanciaClienteItem[];
+  detalle_cliente: UsoEstanciaClienteDetalle | null;
+}

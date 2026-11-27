@@ -1,6 +1,7 @@
 """Modelos iniciales. Importar este módulo no crea tablas ni abre conexiones."""
 
 from datetime import date, datetime, timezone
+from math import floor
 
 from sqlalchemy import BigInteger, Boolean, CheckConstraint, Date, DateTime, ForeignKey, Identity, Index, Integer, Text, UniqueConstraint, func, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, validates
@@ -14,6 +15,10 @@ def required_text(value: str, attribute: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise ValueError(f"{attribute} debe ser texto no vacío.")
     return value.strip()
+
+
+def calcular_duracion_minutos(entrada: datetime, salida: datetime) -> int:
+    return max(1, floor((salida - entrada).total_seconds() / 60 + 0.5))
 
 
 class Vehiculo(Base):
@@ -156,6 +161,11 @@ class Estancia(Base):
             "(salida IS NULL) = (operador_salida_id IS NULL)",
             name="ck_estancia_cierre_completo",
         ),
+        CheckConstraint(
+            "(salida IS NULL AND duracion_minutos IS NULL) OR "
+            "(salida IS NOT NULL AND duracion_minutos IS NOT NULL AND duracion_minutos >= 1)",
+            name="ck_estancia_duracion_minutos",
+        ),
         Index("uq_estancia_vehiculo_abierta", "vehiculo_id", unique=True,
               postgresql_where=text("salida IS NULL")),
         Index("uq_estancia_celda_abierta", "celda_id", unique=True,
@@ -172,6 +182,7 @@ class Estancia(Base):
     )
     entrada: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     salida: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    duracion_minutos: Mapped[int | None] = mapped_column(Integer, nullable=True)
     operador_entrada_id: Mapped[int] = mapped_column(
         BigInteger, ForeignKey("operador.id", name="fk_estancia_operador_entrada", ondelete="RESTRICT"), nullable=False
     )
@@ -199,7 +210,9 @@ class Estancia(Base):
             raise ValueError("La salida no puede ser anterior a la entrada.")
         if not isinstance(operador, Operador) or operador.id is None:
             raise ValueError("El operador de salida debe tener un id asignado.")
+        duration_minutes = calcular_duracion_minutos(self.entrada, fecha_salida)
         self.salida = fecha_salida
+        self.duracion_minutos = duration_minutes
         self.operador_salida = operador
         self.operador_salida_id = operador.id
 

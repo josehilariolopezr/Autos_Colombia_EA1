@@ -13,7 +13,7 @@ class NovedadCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     vehiculo_id: Identificador
     estancia_id: Identificador | None = None
-    operador_id: Identificador
+    operador_id: Identificador | None = None
     descripcion: Descripcion
 
 

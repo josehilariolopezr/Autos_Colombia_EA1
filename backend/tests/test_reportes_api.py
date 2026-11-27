@@ -109,3 +109,4 @@ def test_reportes_operativos_rechaza_parametros_invalidos():
     with TestClient(app) as client:
         assert client.get("/reportes/operativos?fecha=no-es-fecha").status_code == 422
         assert client.get("/reportes/operativos?operador_id=0").status_code == 422
+        assert client.get("/reportes/uso-estancia-mensual?mes=13&anio=2026").status_code == 422

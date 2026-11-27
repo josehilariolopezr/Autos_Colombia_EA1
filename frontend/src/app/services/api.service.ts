@@ -3,7 +3,11 @@ import { inject, Injectable, InjectionToken } from '@angular/core';
 import { timeout } from 'rxjs';
 import { ClienteActualizar, ClienteCrear, ClientesPagina, PagoMensualidad, PagoMensualidadCrear, Vehiculo, VehiculoActualizar, VehiculoCrear, VehiculosPagina } from '../models/vehiculo';
 import { DashboardResumen } from '../models/dashboard';
-import { AuditoriaPagosRespuesta, ReporteOperativoRespuesta } from '../models/reporte';
+import {
+  AuditoriaPagosRespuesta,
+  ReporteOperativoRespuesta,
+  UsoEstanciaMensualRespuesta,
+} from '../models/reporte';
 
 // Mismo origen: el proxy de desarrollo define el destino real del backend.
 export const API_BASE_URL = new InjectionToken<string>('API_BASE_URL', { factory: () => '' });
@@ -27,6 +31,24 @@ export class ApiService {
     if (params.busqueda) httpParams['busqueda'] = params.busqueda;
     return this.http
       .get<ReporteOperativoRespuesta>(`${this.base}/reportes/operativos`, { params: httpParams })
+      .pipe(timeout(15000));
+  }
+  usoEstanciaMensual(params: {
+    mes: number;
+    anio: number;
+    cliente_id?: number;
+    busqueda?: string;
+  }) {
+    const httpParams: Record<string, string | number> = {
+      mes: params.mes,
+      anio: params.anio,
+    };
+    if (params.cliente_id !== undefined) httpParams['cliente_id'] = params.cliente_id;
+    if (params.busqueda) httpParams['busqueda'] = params.busqueda;
+    return this.http
+      .get<UsoEstanciaMensualRespuesta>(`${this.base}/reportes/uso-estancia-mensual`, {
+        params: httpParams,
+      })
       .pipe(timeout(15000));
   }
   clients(offset: number, limit: number, incluirInactivos = false) {
