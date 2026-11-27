@@ -18,15 +18,16 @@ import { TicketData, TicketIngresoComponent } from '../componentes/ticket-ingres
 import { NovedadesService } from '../services/novedades.service';
 import { Novedad } from '../models/novedad';
 import { AuthService } from '../services/auth.service';
+import { EstanciasService } from '../services/estancias.service';
 
 @Component({ selector: 'app-clientes', imports: [RouterLink, TicketIngresoComponent], templateUrl: './clientes.html', styleUrl: './clientes.css' })
 export class Clientes {
   private readonly api = inject(ApiService);
   private readonly operatorsApi = inject(OperadoresService);
+  private readonly staysApi = inject(EstanciasService);
   private readonly novedadesApi = inject(NovedadesService);
   private readonly auth = inject(AuthService);
   private readonly destroyRef = inject(DestroyRef);
-  protected readonly currentUserName = computed(() => this.auth.currentUser()?.nombre || 'Operador en turno');
   protected readonly currentUserRole = computed(() => this.auth.currentUser()?.rol || 'OPERADOR');
   protected readonly tab = signal<'clientes' | 'novedades'>('clientes');
   protected readonly query = signal('');
@@ -63,9 +64,8 @@ export class Clientes {
   protected readonly historyLoading = signal(false);
   protected readonly historyError = signal('');
   protected readonly monthlyClient = signal<Cliente | null>(null);
-  protected readonly operators = signal<Operador[]>([]);
-  protected readonly operatorsLoading = signal(false);
-  protected readonly operatorId = signal<number | null>(null);
+  protected readonly paymentOperatorName = signal('');
+  protected readonly paymentOperatorLoading = signal(false);
   protected readonly paymentMethod = signal<'EFECTIVO' | 'TARJETA' | 'TRANSFERENCIA'>('EFECTIVO');
   protected readonly paymentBusy = signal(false);
   protected readonly paymentError = signal('');
@@ -421,6 +421,28 @@ export class Clientes {
     if (!client.placa) return;
     this.monthlyClient.set(client);
     this.paymentError.set('');
+    this.paymentOperatorName.set('');
+    const operatorId = this.auth.currentUser()?.operador_id;
+    if (operatorId === undefined || operatorId === null) {
+      this.paymentError.set('La cuenta autenticada no tiene un operador asociado. Solicita al administrador que lo vincule.');
+      return;
+    }
+    this.paymentOperatorLoading.set(true);
+    this.staysApi.operadores().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (operators) => {
+        this.paymentOperatorLoading.set(false);
+        const operator = operators.find((item) => item.id === operatorId);
+        if (!operator) {
+          this.paymentError.set('El operador vinculado a la cuenta no está activo o no está disponible.');
+          return;
+        }
+        this.paymentOperatorName.set(operator.nombre);
+      },
+      error: () => {
+        this.paymentOperatorLoading.set(false);
+        this.paymentError.set('No se pudo verificar el operador vinculado a la sesión.');
+      },
+    });
   }
 
   protected registerMonthlyPayment(): void {
@@ -428,10 +450,8 @@ export class Clientes {
     if (!client?.placa || this.paymentBusy()) return;
     this.paymentBusy.set(true);
     this.paymentError.set('');
-    const user = this.auth.currentUser();
     this.api.payMonthly(client.id, {
       placa: client.placa,
-      operador_id: user?.operador_id ?? undefined,
       metodo_pago: this.paymentMethod(),
     }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (payment) => {

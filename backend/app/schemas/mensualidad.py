@@ -1,18 +1,16 @@
 from datetime import date, datetime
-from typing import Annotated, Literal
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict
 
 from app.schemas.vehiculo import Placa
 
-Identificador = Annotated[int, Field(strict=True, ge=1, le=9223372036854775807)]
 MetodoPago = Literal["EFECTIVO", "TARJETA", "TRANSFERENCIA"]
 
 
 class MensualidadPagoCrear(BaseModel):
     model_config = ConfigDict(extra="forbid")
     placa: Placa
-    operador_id: Identificador | None = None
     metodo_pago: MetodoPago
 
 

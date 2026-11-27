@@ -24,12 +24,18 @@ En producción, configura estas rutas de API en el servidor web; `ng build` no i
 
 En **Clientes y novedades**, usa **Asociar placa** para vincular un vehículo libre
 con un cliente que aún no tenga vehículo. Después usa **Registrar mensualidad**,
-selecciona operador y medio de pago, y confirma para guardar el pago e imprimir el
-tiquete. El valor es $30.000 para motos, $50.000 para automóviles y $60.000 para camionetas;
+confirma el operador asociado a la sesión autenticada y selecciona el medio de
+pago. No se puede cambiar manualmente el operador responsable. El valor es
+$30.000 para motos, $50.000 para automóviles y $60.000 para camionetas;
 el vencimiento y el estado se actualizan al recargar la lista. El pago requiere la
 migración `0004` del backend aplicada en PostgreSQL. Usa **Ver tiquetes** para
 consultar pagos guardados y volver a abrir o imprimir cualquier comprobante sin
 generar un cobro nuevo.
+
+La fecha y hora del recaudo (`fecha_pago`) se registra aparte del período cubierto.
+El primer pago comienza en la fecha del pago. En renovaciones anticipadas y pagos
+en mora, el nuevo período comienza en la fecha de vencimiento anterior y termina
+30 días después, manteniendo el día de corte.
 
 ## Verificar
 

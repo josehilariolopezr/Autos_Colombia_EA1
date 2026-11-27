@@ -118,7 +118,7 @@ def register_monthly_payment(
     session: Session,
     cliente_id: int,
     data: MensualidadPagoCrear,
-    current_user: Usuario | None = None,
+    current_user: Usuario,
 ) -> MensualidadPagoRespuesta:
     try:
         with session.begin():
@@ -137,21 +137,12 @@ def register_monthly_payment(
             if not vehiculo.activo:
                 raise ClienteError(400, "Reactiva el vehículo antes de registrar una mensualidad.")
 
-            target_operador_id = None
-            if current_user is not None and getattr(current_user, "operador_id", None) is not None:
-                target_operador_id = current_user.operador_id
-            elif data.operador_id is not None:
-                target_operador_id = data.operador_id
-            else:
-                primer_operador = session.scalar(
-                    select(Operador).where(Operador.activo.is_(True)).order_by(Operador.id)
+            if current_user.operador_id is None:
+                raise ClienteError(
+                    400,
+                    "La cuenta autenticada no tiene un operador asociado para registrar pagos.",
                 )
-                if primer_operador is not None:
-                    target_operador_id = primer_operador.id
-                else:
-                    raise ClienteError(400, "No hay un operador disponible para registrar el pago.")
-
-            operador = session.get(Operador, target_operador_id)
+            operador = session.get(Operador, current_user.operador_id)
             if operador is None:
                 raise ClienteError(404, "Operador no encontrado.")
             if not operador.activo:

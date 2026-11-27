@@ -25,9 +25,18 @@ La revisión `0004` agrega `pago_mensualidad`. `POST /clientes/{id}/mensualidade
 registra el pago según el tipo del vehículo: $30.000 COP para motos, $50.000
 COP para automóviles y $60.000 COP para camionetas. Guarda operador, vehículo,
 medio y período cubierto, y actualiza el vencimiento del cliente dentro de la misma transacción. El cuerpo
-requiere `placa`, `operador_id` y `metodo_pago` (`EFECTIVO`, `TARJETA` o
-`TRANSFERENCIA`). La pantalla de clientes ofrece esta operación e imprime el
-tiquete devuelto por la API. Para revisar la migración sin aplicarla:
+requiere `placa` y `metodo_pago` (`EFECTIVO`, `TARJETA` o `TRANSFERENCIA`); no
+acepta un `operador_id`. El responsable se obtiene exclusivamente del `operador_id`
+vinculado al usuario autenticado por JWT. La cuenta debe estar vinculada a un
+operador activo; si no lo está, el endpoint devuelve 400 y no registra el pago.
+
+`fecha_pago` representa el instante real del recaudo y es independiente del
+período cubierto. El primer pago inicia hoy; una renovación anticipada o un pago
+en mora inicia en el vencimiento anterior del cliente, y `fecha_fin` es siempre
+30 días después de `fecha_inicio`. En consecuencia, un pago tardío conserva la
+fecha de corte y no traslada el ciclo al día del recaudo. La pantalla muestra el
+nombre del operador vinculado a la sesión e imprime el tiquete devuelto por la
+API. Para revisar la migración sin aplicarla:
 
 ```powershell
 .\.venv\Scripts\python.exe -m alembic -c .\alembic.ini upgrade head --sql
